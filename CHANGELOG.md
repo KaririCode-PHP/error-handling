@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-13
+
 ### Added
 
 - `Provider\ErrorHandlingServiceProvider`, the package's provider on
@@ -18,6 +20,11 @@ follows [Semantic Versioning](https://semver.org/).
   constructor values. `boot()` installs nothing (ADR-007).
 - ADR-007; SPEC-001 §1, §2, §3, §7 and §9; the README's *In an
   application* section and a limit.
+
+### Changed
+
+- The compatibility promise covers nine public types.
+- QD-V460-COMPLIANCE measured again, on the CI run of pull request #4.
 
 ## [1.1.0] — 2026-12-12
 
