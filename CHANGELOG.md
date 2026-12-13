@@ -6,6 +6,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Provider\ErrorHandlingServiceProvider`, the package's provider on
+  kariricode/contract's `DI\ServiceProvider`. `register()` binds the net
+  as a singleton under `ErrorHandler`, and the contract's
+  `ErrorHandling\ErrorHandler` to the same instance, where
+  kariricode/runtime 4.1 takes it and installs it in `run()`. The
+  incidents go to the container's PSR-3 logger when one is bound, and to
+  the PHP error log otherwise; the respond and correlate closures are
+  constructor values. `boot()` installs nothing (ADR-007).
+- ADR-007; SPEC-001 §1, §2, §3, §7 and §9; the README's *In an
+  application* section and a limit.
+
 ## [1.1.0] — 2026-12-12
 
 ### Added

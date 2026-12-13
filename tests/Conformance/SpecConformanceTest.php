@@ -58,7 +58,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(8, self::types(), 'src/ holds the 8 types of SPEC-001 §2');
+        self::assertCount(9, self::types(), 'src/ holds the 9 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -301,7 +301,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = glob(self::ROOT . '/docs/adr/ADR-[0-9][0-9][0-9]-*.md') ?: [];
-        self::assertCount(6, $adrs);
+        self::assertCount(7, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -337,16 +337,18 @@ final class SpecConformanceTest extends TestCase
             preg_match_all('/^use ((?:KaririCode|Psr)\\\\[A-Za-z]+)\\\\([A-Za-z]+)/m', (string) file_get_contents($file), $imports, PREG_SET_ORDER);
 
             foreach ($imports as [, $namespace, $next]) {
-                $psr3 = $namespace === 'Psr\Log' && $relative === 'Reporter/LoggerReporter.php';
-                $port = $namespace === 'KaririCode\Contract' && $next === 'ErrorHandling' && in_array($relative, ['ErrorHandler.php', 'Incident.php'], true);
+                $provider = $relative === 'Provider/ErrorHandlingServiceProvider.php';
+                $psr3 = $namespace === 'Psr\Log' && ($relative === 'Reporter/LoggerReporter.php' || $provider);
+                $port = $namespace === 'KaririCode\Contract' && $next === 'ErrorHandling' && ($provider || in_array($relative, ['ErrorHandler.php', 'Incident.php'], true));
+                $di = $namespace === 'KaririCode\Contract' && $next === 'DI' && $provider;
 
-                if (!$psr3 && !$port && !in_array($namespace, ['KaririCode\ErrorHandling', 'KaririCode\Exception'], true)) {
+                if (!$psr3 && !$port && !$di && !in_array($namespace, ['KaririCode\ErrorHandling', 'KaririCode\Exception'], true)) {
                     $found[] = $relative . ': ' . $namespace . '\\' . $next;
                 }
             }
         }
 
-        self::assertSame([], $found, 'the net knows no protocol (Specification ADR-001, decision 6); only LoggerReporter speaks PSR-3, and only ErrorHandler and Incident name the contract\'s port (ADR-006)');
+        self::assertSame([], $found, 'the net knows no protocol (Specification ADR-001, decision 6); only LoggerReporter and the provider speak PSR-3, only ErrorHandler, Incident and the provider name the contract\'s port (ADR-006), and only the provider its DI contracts (ADR-007)');
     }
 
     /**
