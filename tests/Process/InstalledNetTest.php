@@ -23,7 +23,7 @@ final class InstalledNetTest extends TestCase
     #[Test]
     public function anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255(): void
     {
-        [$status, $reports, $answer] = self::run('uncaught');
+        [$status, $reports, $answer] = self::scenario('uncaught');
 
         self::assertSame([['uncaught', 'LogicException', 'A detail only the log may see.', 'req-42']], $reports);
         self::assertSame(self::ANSWER, $answer, 'the caller reads the generic text, never the message or a trace');
@@ -33,7 +33,7 @@ final class InstalledNetTest extends TestCase
     #[Test]
     public function aWarningIsThrownAndEndsTheProcessLikeAnyUncaughtThrowable(): void
     {
-        [$status, $reports, $answer] = self::run('warning');
+        [$status, $reports, $answer] = self::scenario('warning');
 
         self::assertCount(1, $reports);
         self::assertSame(['uncaught', 'ErrorException'], [$reports[0][0], $reports[0][1]]);
@@ -45,13 +45,13 @@ final class InstalledNetTest extends TestCase
     #[Test]
     public function anErrorSilencedByTheAtOperatorLetsTheCodeGoOn(): void
     {
-        self::assertSame([0, [['went on']], ''], self::run('silenced'));
+        self::assertSame([0, [['went on']], ''], self::scenario('silenced'));
     }
 
     #[Test]
     public function aDeprecationRaisedThreeTimesInOnePlaceIsReportedOnceAndTheCodeGoesOn(): void
     {
-        [$status, $reports, $answer] = self::run('deprecation');
+        [$status, $reports, $answer] = self::scenario('deprecation');
 
         self::assertSame([['deprecated', 'ErrorException', 'Use total() instead.', 'req-42'], ['went on']], $reports);
         self::assertSame('', $answer);
@@ -61,7 +61,7 @@ final class InstalledNetTest extends TestCase
     #[Test]
     public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(): void
     {
-        [$status, $reports, $answer] = self::run('memory');
+        [$status, $reports, $answer] = self::scenario('memory');
 
         self::assertCount(1, $reports);
         self::assertSame(['fatal', 'ErrorException', 'req-42'], [$reports[0][0], $reports[0][1], $reports[0][3]]);
@@ -73,13 +73,13 @@ final class InstalledNetTest extends TestCase
     #[Test]
     public function afterUninstallPhpHandlesTheThrowableAsItWouldWithoutTheNet(): void
     {
-        self::assertSame([255, [], ''], self::run('uninstalled'));
+        self::assertSame([255, [], ''], self::scenario('uninstalled'));
     }
 
     /**
      * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr
      */
-    private static function run(string $scenario): array
+    private static function scenario(string $scenario): array
     {
         $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);

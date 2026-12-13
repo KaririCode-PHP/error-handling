@@ -202,6 +202,7 @@ final class ErrorHandlerTest extends TestCase
     #[Test]
     public function anErrorRaisedWhileAReporterRunsIsLeftToPhp(): void
     {
+        /** @var \ArrayObject<int, bool> $returned */
         $returned = new \ArrayObject();
         $this->reporter = new RecordingReporter(function () use ($returned): void {
             $returned[] = $this->process->raise(E_WARNING, 'The log file is full.');
@@ -382,6 +383,7 @@ final class ErrorHandlerTest extends TestCase
     #[Test]
     public function aReporterThatReportsFromInsideReportReachesThePhpErrorLog(): void
     {
+        /** @var \ArrayObject<string, ErrorHandler> $holder */
         $holder = new \ArrayObject();
         $this->reporter = new RecordingReporter(static function () use ($holder): void {
             $inner = $holder['errors'] ?? null;
