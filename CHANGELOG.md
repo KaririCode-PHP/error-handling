@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-12
+
 ### Added
 
 - `ErrorHandler`, the process-level net of KaririCode Specification
