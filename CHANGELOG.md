@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-12
+
 ### Added
 
 - `ErrorHandler` implements kariricode/contract's
@@ -25,6 +27,8 @@ follows [Semantic Versioning](https://semver.org/).
   ADR-006).
 - Docblocks and documents cite Specification 4.6, which 1.0.0 declared
   already, in place of V4.3.3; the sections cited are the same.
+- QD-V460-COMPLIANCE measured again, on the CI run of pull request #3; the
+  dependency review passes now that the dependency graph is enabled.
 
 ## [1.0.0] — 2026-12-12
 
