@@ -84,8 +84,8 @@ final class ErrorHandler
 
     private readonly Reporter $reporter;
 
-    /** @var WeakMap<Throwable, Incident> */
-    private readonly WeakMap $incidents;
+    /** @var WeakMap<Throwable, Incident> the incident of each Throwable already reported */
+    private WeakMap $incidents;
 
     /** @var array<string, true> the places, "file:line", whose deprecation is reported */
     private array $deprecations = [];
@@ -111,7 +111,9 @@ final class ErrorHandler
     ) {
         $this->fallback = new ErrorLogReporter($process);
         $this->reporter = $reporter ?? $this->fallback;
-        $this->incidents = new WeakMap();
+        /** @var WeakMap<Throwable, Incident> $incidents */
+        $incidents = new WeakMap();
+        $this->incidents = $incidents;
     }
 
     /** Stacks the error and exception handlers on PHP's and registers the shutdown check; again, it does nothing. */
