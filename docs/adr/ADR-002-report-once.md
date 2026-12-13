@@ -74,7 +74,7 @@ the last handler, so the incident must still be written somewhere.
 ## References
 
 - KaririCode Specification ADR-001, decision 6; ARFA 1.3 Definition 4.3.1.
-- KaririCode Spec V4.3.3 §23.6 and §23.7; Spec Aesthetics, error messages
+- KaririCode Specification 4.6 §23.6 and §23.7; Spec Aesthetics, error messages
   with a correlation ID.
 - PSR-3: the level descriptions of `LoggerInterface`, §1.3 (the
   `exception` key).

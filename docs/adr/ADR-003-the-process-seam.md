@@ -60,6 +60,6 @@ whose script died would then look successful.
 
 - The PHP manual: `set_exception_handler()` (with its user note on the exit
   status), `exit()`, `register_shutdown_function()`, `error_get_last()`.
-- KaririCode Spec V4.3.3 §13 (parameters) and §19 (tests).
+- KaririCode Specification 4.6 §13 (parameters) and §19 (tests).
 - kariricode/console ADR-017 (exit codes by category).
 - ADR-001.

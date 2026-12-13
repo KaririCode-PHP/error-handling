@@ -18,7 +18,7 @@ use Throwable;
  * reporter when none is given, and its fallback when the given one fails
  * (ADR-002).
  *
- * ARFA 1.3: the telemetry side of §12.3. Spec V4.3.3: final, immutable.
+ * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
  * Preconditions: none. A control character in a message or a file name is
  * written as an escape (`\n`, `\r`, `\000`), so a message cannot add a line

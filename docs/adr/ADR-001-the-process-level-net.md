@@ -84,7 +84,7 @@ log.
 ## References
 
 - KaririCode Specification ADR-001, decisions 3 and 6, and its context.
-- KaririCode Spec V4.3.3 §23.6 and §23.9; ARFA 1.3 Definition 4.3.1 and §12.3.
+- KaririCode Specification 4.6 §23.6 and §23.9; ARFA 1.3 Definition 4.3.1 and §12.3.
 - OWASP ASVS 5.0, V16.5.1 and V16.5.4.
 - The PHP manual: `set_error_handler()`, `set_exception_handler()`,
   `register_shutdown_function()`, `error_get_last()`.
