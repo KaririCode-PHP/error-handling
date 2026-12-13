@@ -55,12 +55,18 @@ jobs:
         run: kcode init
       - name: The configuration the KaririCode Specification asks for (§29.1)
         run: kcode --no-docker spec:check
-      - name: Algorithmic cost, the KC-PERF rules (Spec §13.3)
-        run: kcode --no-docker perf:audit
+      - name: The assurance profiles of devkit.php (kcode assure --plan)
+        run: kcode --no-docker assure --plan
       - name: The PHP examples of the README and docs/ (§17.3)
         run: kcode --no-docker docs:examples:run
+      - name: Documentation structure, local links and anchors (README standard)
+        run: |
+          mkdir -p build/docs
+          for check in verify lint references; do
+            kcode --no-docker "docs:$check" > "build/docs/$check.json" || { cat "build/docs/$check.json"; exit 1; }
+          done
 
-      - name: Style, PHPStan max, Psalm 1, complexity, the suites, mutation
+      - name: Style, PHPStan max, Psalm 1, complexity, loop audit, the suites, mutation
         run: composer check
 
       - name: Known vulnerabilities and secret scan

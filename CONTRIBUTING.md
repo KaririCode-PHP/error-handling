@@ -5,12 +5,13 @@
 ```bash
 composer install     # from composer.lock: kariricode/exception, contract, psr/log
 kcode init           # install the toolchain pinned in devkit.php into .kcode/
-composer check       # cs-check, phpstan (max), psalm (1), complexity, the suites, mutation
+composer check       # cs-check, phpstan (max), psalm (1), complexity, perf-audit, the suites, mutation
 composer security    # audit of the runtime and the toolchain, secret scan
 composer sbom        # CycloneDX 1.5 SBOM
+kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```
 
-[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs (ADR-004). Install 1.8.0 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug.
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs (ADR-004). Install 1.8.0 on PHP 8.4 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
 
 ## Code rules (KaririCode Specification 4.6.0)
 

@@ -111,4 +111,4 @@ error log is dropped.
 - KaririCode Spec V4.3.3 §13, §23.6, §23.7, §23.9, §32.3.
 - ARFA 1.3 Definition 4.3.1, §7.2, §12.3.
 - PSR-3; OWASP ASVS 5.0 V16; MITRE CWE-117 and CWE-209.
-- ADR-001 to ADR-004.
+- ADR-001 to ADR-005.

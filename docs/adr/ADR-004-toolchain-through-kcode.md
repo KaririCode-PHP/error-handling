@@ -35,6 +35,16 @@ component's committed configs when `devkit.php` sets
   Security or Advanced Security.
 - PHPUnit has three suites: `unit`, `conformance`, and `process`, whose
   scenarios run in a PHP process of their own (ADR-003).
+- Each check of Spec §29.1 keeps its Composer script name, `perf-audit`
+  included, so CI and a local run call the same thing; `devkit.php` names
+  the `kariricode` quality profile, which Devkit since 1.4.0 picks from the
+  package name only as a compatibility bridge.
+- `kcode assure` runs the gates of `composer check` as one decision: the
+  `fast` profile adds complexity and the loop audit to style and static
+  analysis, and `standard` adds complexity, the loop audit, mutation and the
+  secret scan to its style, analysis, tests and dependency audit. CI checks
+  the profiles with `kcode assure --plan`, and the documentation with
+  `kcode docs:verify`, `docs:lint` and `docs:references`.
 
 ## Consequences
 
