@@ -1,0 +1,472 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling\Tests\Unit;
+
+use ErrorException;
+use KaririCode\ErrorHandling\Disposition;
+use KaririCode\ErrorHandling\ErrorHandler;
+use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Reporter\ErrorLogReporter;
+use KaririCode\ErrorHandling\Tests\Support\FakeProcess;
+use KaririCode\ErrorHandling\Tests\Support\RecordingReporter;
+use KaririCode\ErrorHandling\Tests\Support\Terminated;
+use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+#[CoversClass(ErrorHandler::class)]
+#[UsesClass(Incident::class)]
+#[UsesClass(ErrorLogReporter::class)]
+final class ErrorHandlerTest extends TestCase
+{
+    private const string GENERIC = 'The server could not complete the request.';
+
+    private FakeProcess $process;
+
+    private RecordingReporter $reporter;
+
+    /** @var list<Incident> */
+    private array $answered = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->process = new FakeProcess();
+        $this->reporter = new RecordingReporter();
+        $this->answered = [];
+    }
+
+    #[Test]
+    public function installStacksOneErrorAndOneExceptionHandlerAndRegistersTheShutdownCheck(): void
+    {
+        $this->handler()->install();
+
+        self::assertSame([1, 1, 1], $this->installed());
+    }
+
+    #[Test]
+    public function installingTwiceInstallsOnce(): void
+    {
+        $errors = $this->handler();
+        $errors->install();
+        $errors->install();
+
+        self::assertSame([1, 1, 1], $this->installed());
+    }
+
+    #[Test]
+    public function uninstallRemovesBothHandlersAndAReinstallRegistersNoSecondShutdownCheck(): void
+    {
+        $errors = $this->handler();
+        $errors->install();
+        $errors->uninstall();
+
+        self::assertSame([0, 0, 1], $this->installed());
+
+        $errors->install();
+
+        self::assertSame([1, 1, 1], $this->installed());
+    }
+
+    #[Test]
+    public function uninstallWithoutInstallLeavesTheHandlersOfOthersInPlace(): void
+    {
+        $this->process->pushErrorHandler(static fn(): bool => true);
+        $this->process->pushExceptionHandler(static function (): void {});
+
+        $this->handler()->uninstall();
+
+        self::assertSame([1, 1, 0], $this->installed());
+    }
+
+    #[Test]
+    public function installReservesMemoryThatUninstallAndShutdownGiveBack(): void
+    {
+        $errors = $this->handler();
+
+        $before = memory_get_usage();
+        $errors->install();
+        $installed = memory_get_usage();
+        $errors->uninstall();
+        $uninstalled = memory_get_usage();
+        $errors->install();
+        $reinstalled = memory_get_usage();
+        $this->process->shutDown();
+        $shutDown = memory_get_usage(); // read before any assertion allocates
+
+        self::assertGreaterThanOrEqual(32768, $installed - $before);
+        self::assertGreaterThanOrEqual(32768, $installed - $uninstalled);
+        self::assertGreaterThanOrEqual(32768, $reinstalled - $shutDown, 'shutdown frees the reserve before anything else');
+    }
+
+    #[Test]
+    public function anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255(): void
+    {
+        $this->handler()->install();
+        $error = new LogicException('A detail only the log may see.');
+
+        try {
+            $this->process->throwUncaught($error);
+            self::fail('The process goes on');
+        } catch (Terminated $end) {
+            self::assertSame(255, $end->status);
+        }
+
+        self::assertSame(['uncaught LogicException'], $this->reporter->summary());
+        self::assertSame($error, $this->reporter->incidents[0]->error);
+        self::assertSame([$this->reporter->incidents[0]], $this->answered);
+        self::assertSame(self::GENERIC, $this->answered[0]->failure->message);
+    }
+
+    #[Test]
+    public function aWarningIsThrownAsAnErrorExceptionWhereItHappened(): void
+    {
+        $this->handler()->install();
+
+        try {
+            $this->process->raise(E_WARNING, 'Undefined variable $total', '/app/src/Invoice.php', 41);
+            self::fail('The warning is not thrown');
+        } catch (ErrorException $error) {
+            self::assertSame(
+                [E_WARNING, 'Undefined variable $total', '/app/src/Invoice.php', 41, 0],
+                [$error->getSeverity(), $error->getMessage(), $error->getFile(), $error->getLine(), $error->getCode()],
+            );
+        }
+
+        self::assertSame([], $this->reporter->incidents, 'the code that raised it may still catch it');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function errorsThatAreThrown(): iterable
+    {
+        yield 'E_WARNING' => [E_WARNING];
+        yield 'E_NOTICE' => [E_NOTICE];
+        yield 'E_USER_WARNING' => [E_USER_WARNING];
+        yield 'E_USER_NOTICE' => [E_USER_NOTICE];
+        yield 'E_USER_ERROR' => [E_USER_ERROR];
+        yield 'E_RECOVERABLE_ERROR' => [E_RECOVERABLE_ERROR];
+    }
+
+    #[Test]
+    #[DataProvider('errorsThatAreThrown')]
+    public function everyErrorThatIsNotADeprecationIsThrown(int $severity): void
+    {
+        $this->handler()->install();
+
+        $this->expectException(ErrorException::class);
+
+        $this->process->raise($severity, 'An error.');
+    }
+
+    #[Test]
+    public function anErrorSilencedByTheLevelOrByTheAtOperatorIsLeftToPhp(): void
+    {
+        $this->handler()->install();
+
+        $this->process->errorReporting = E_ALL & ~E_WARNING;
+        self::assertFalse($this->process->raise(E_WARNING, 'Silenced by the ini level.'));
+
+        // What error_reporting() returns inside `@`: the fatal levels only
+        $this->process->errorReporting = E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR | E_PARSE;
+        self::assertFalse($this->process->raise(E_NOTICE, 'Silenced by @.'));
+        self::assertFalse($this->process->raise(E_DEPRECATED, 'Silenced by @.'));
+
+        self::assertSame([], $this->reporter->incidents);
+    }
+
+    #[Test]
+    public function aDeprecationIsReportedOnceForEachPlaceAndTheCodeGoesOn(): void
+    {
+        $this->handler()->install();
+
+        self::assertTrue($this->process->raise(E_DEPRECATED, 'Passing null is deprecated.', '/app/src/A.php', 10));
+        self::assertTrue($this->process->raise(E_DEPRECATED, 'Passing null is deprecated.', '/app/src/A.php', 10));
+        self::assertTrue($this->process->raise(E_USER_DEPRECATED, 'Use total() instead.', '/app/src/A.php', 11));
+        self::assertTrue($this->process->raise(E_USER_DEPRECATED, 'Use total() instead.', '/app/src/B.php', 10));
+
+        self::assertSame(['deprecated ErrorException', 'deprecated ErrorException', 'deprecated ErrorException'], $this->reporter->summary());
+        self::assertSame(
+            ['/app/src/A.php:10', '/app/src/A.php:11', '/app/src/B.php:10'],
+            array_map(static fn(Incident $incident): string => $incident->error->getFile() . ':' . $incident->error->getLine(), $this->reporter->incidents),
+        );
+        self::assertSame([], $this->answered, 'a deprecation is not answered');
+    }
+
+    #[Test]
+    public function anErrorRaisedWhileAReporterRunsIsLeftToPhp(): void
+    {
+        /** @var \ArrayObject<int, bool> $returned */
+        $returned = new \ArrayObject();
+        $this->reporter = new RecordingReporter(function () use ($returned): void {
+            $returned[] = $this->process->raise(E_WARNING, 'The log file is full.');
+        });
+        $errors = $this->handler();
+        $errors->install();
+
+        $errors->handle(new LogicException('A bug.'));
+
+        self::assertSame([false], $returned->getArrayCopy());
+        self::assertSame(['uncaught LogicException'], $this->reporter->summary());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function fatalErrors(): iterable
+    {
+        yield 'E_ERROR' => [E_ERROR];
+        yield 'E_PARSE' => [E_PARSE];
+        yield 'E_CORE_ERROR' => [E_CORE_ERROR];
+        yield 'E_COMPILE_ERROR' => [E_COMPILE_ERROR];
+    }
+
+    #[Test]
+    #[DataProvider('fatalErrors')]
+    public function aFatalErrorIsReportedAndAnsweredAtShutdown(int $type): void
+    {
+        $this->handler()->install();
+        $this->process->lastError = ['type' => $type, 'message' => 'Allowed memory size of 134217728 bytes exhausted', 'file' => '/app/src/Export.php', 'line' => 88];
+
+        $this->process->shutDown();
+
+        self::assertSame(['fatal ErrorException'], $this->reporter->summary());
+        $error = $this->reporter->incidents[0]->error;
+        self::assertInstanceOf(ErrorException::class, $error);
+        self::assertSame(
+            [$type, 'Allowed memory size of 134217728 bytes exhausted', '/app/src/Export.php', 88, 0],
+            [$error->getSeverity(), $error->getMessage(), $error->getFile(), $error->getLine(), $error->getCode()],
+        );
+        self::assertSame($this->reporter->incidents, $this->answered);
+    }
+
+    /**
+     * @return iterable<string, array{int|null}>
+     */
+    public static function lastErrorsThatAreNotFatal(): iterable
+    {
+        yield 'none' => [null];
+        yield 'E_WARNING' => [E_WARNING];
+        yield 'E_USER_ERROR, which the error handler took' => [E_USER_ERROR];
+        yield 'E_DEPRECATED' => [E_DEPRECATED];
+        yield 'E_COMPILE_WARNING' => [E_COMPILE_WARNING];
+    }
+
+    #[Test]
+    #[DataProvider('lastErrorsThatAreNotFatal')]
+    public function aLastErrorThatIsNotFatalIsLeftAlone(?int $type): void
+    {
+        $this->handler()->install();
+        $this->process->lastError = $type === null ? null : ['type' => $type, 'message' => 'An old warning.', 'file' => '/app/a.php', 'line' => 1];
+
+        $this->process->shutDown();
+
+        self::assertSame([], $this->reporter->incidents);
+        self::assertSame([], $this->answered);
+    }
+
+    #[Test]
+    public function afterUninstallTheShutdownCheckDoesNothing(): void
+    {
+        $errors = $this->handler();
+        $errors->install();
+        $errors->uninstall();
+        $this->process->lastError = ['type' => E_ERROR, 'message' => 'Maximum execution time of 30 seconds exceeded', 'file' => '/app/a.php', 'line' => 3];
+
+        $this->process->shutDown();
+
+        self::assertSame([], $this->reporter->incidents);
+    }
+
+    #[Test]
+    public function aThrowableIsReportedOnceHoweverOftenItArrives(): void
+    {
+        $errors = $this->handler();
+        $error = new LogicException('A bug.');
+
+        $first = $errors->report($error);
+        $second = $errors->handle($error);
+        $third = $errors->handle($error);
+
+        self::assertSame(['answered LogicException'], $this->reporter->summary());
+        self::assertSame($first, $second);
+        self::assertSame($first, $third);
+        self::assertSame([$first, $first], $this->answered, 'each handle() answers; the report is the first one');
+    }
+
+    #[Test]
+    public function aFailureAnEdgeAnsweredIsReportedAndNotAnsweredAgain(): void
+    {
+        $incident = $this->handler()->report(new RuntimeException('Connection refused.'));
+
+        self::assertSame(Disposition::Answered, $incident->disposition);
+        self::assertSame([$incident], $this->reporter->incidents);
+        self::assertSame([], $this->answered);
+    }
+
+    #[Test]
+    public function twoThrowablesAreTwoIncidents(): void
+    {
+        $errors = $this->handler();
+
+        $one = $errors->handle(new LogicException('One.'));
+        $two = $errors->handle(new LogicException('Two.'));
+
+        self::assertNotSame($one, $two);
+        self::assertCount(2, $this->reporter->incidents);
+    }
+
+    #[Test]
+    public function theCorrelateClosureGivesTheIdOfEachIncident(): void
+    {
+        $incident = $this->handler(correlate: static fn(): string => '4bf92f3577b34da6a3ce929d0e0e4736')->handle(new LogicException('A bug.'));
+
+        self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $incident->correlationId);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): mixed}>
+     */
+    public static function correlationsThatGiveNoUsableId(): iterable
+    {
+        yield 'an unsafe ID' => [static fn(): string => "req-1\nforged"];
+        yield 'not a string' => [static fn(): int => 42];
+        yield 'no ID' => [static fn(): ?string => null];
+        yield 'a failure' => [static fn(): never => throw new RuntimeException('No trace context.')];
+    }
+
+    #[Test]
+    #[DataProvider('correlationsThatGiveNoUsableId')]
+    public function withoutAUsableIdTheIncidentGetsANewOne(\Closure $correlate): void
+    {
+        $incident = $this->handler(correlate: $correlate)->handle(new LogicException('A bug.'));
+
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $incident->correlationId);
+        self::assertSame(['uncaught LogicException'], $this->reporter->summary());
+    }
+
+    #[Test]
+    public function whenTheReporterFailsTheIncidentAndThatFailureGoToThePhpErrorLog(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            throw new RuntimeException('The log server is down.');
+        });
+
+        $incident = $this->handler(correlate: static fn(): string => 'req-42')->handle(new LogicException('A bug.'));
+
+        self::assertCount(2, $this->process->logged);
+        self::assertStringStartsWith('uncaught LogicException [INTERNAL] req-42: A bug.', $this->process->logged[0]);
+        self::assertStringStartsWith('uncaught RuntimeException [INTERNAL] req-42: The log server is down.', $this->process->logged[1]);
+        self::assertSame([$incident], $this->answered, 'the caller is still answered');
+    }
+
+    #[Test]
+    public function whenThePhpErrorLogFailsTooTheHandlerStillReturns(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            throw new RuntimeException('The log server is down.');
+        });
+        $this->process->logFails = true;
+
+        $incident = $this->handler()->handle(new LogicException('A bug.'));
+
+        self::assertSame([], $this->process->logged);
+        self::assertSame([$incident], $this->answered);
+    }
+
+    #[Test]
+    public function aReporterThatReportsFromInsideReportReachesThePhpErrorLog(): void
+    {
+        /** @var \ArrayObject<string, ErrorHandler> $holder */
+        $holder = new \ArrayObject();
+        $this->reporter = new RecordingReporter(static function () use ($holder): void {
+            $inner = $holder['errors'] ?? null;
+            self::assertInstanceOf(ErrorHandler::class, $inner);
+            $inner->report(new RuntimeException('Reported from inside.'));
+        });
+        $errors = $this->handler();
+        $holder['errors'] = $errors;
+
+        $errors->handle(new LogicException('A bug.'));
+
+        self::assertSame(['uncaught LogicException'], $this->reporter->summary());
+        self::assertCount(1, $this->process->logged);
+        self::assertStringStartsWith('answered RuntimeException [INTERNAL] ', $this->process->logged[0]);
+    }
+
+    #[Test]
+    public function withoutAReporterIncidentsGoToThePhpErrorLog(): void
+    {
+        (new ErrorHandler(process: $this->process))->handle(new LogicException('A bug.'));
+
+        self::assertCount(1, $this->process->logged);
+        self::assertStringStartsWith('uncaught LogicException [INTERNAL] ', $this->process->logged[0]);
+    }
+
+    #[Test]
+    public function aRespondClosureThatFailsHasItsFailureReportedUnderTheSameId(): void
+    {
+        $calls = 0;
+        $errors = new ErrorHandler(
+            reporter: $this->reporter,
+            respond: static function (): void {
+                throw new RuntimeException('Headers already sent.');
+            },
+            correlate: static function () use (&$calls): string {
+                return 'req-' . ++$calls;
+            },
+            process: $this->process,
+        );
+
+        $incident = $errors->handle(new LogicException('A bug.'));
+
+        self::assertSame(['uncaught LogicException', 'uncaught RuntimeException'], $this->reporter->summary());
+        self::assertSame(['req-1', 'req-1'], array_map(static fn(Incident $reported): string => $reported->correlationId, $this->reporter->incidents));
+        self::assertSame($incident, $this->reporter->incidents[0]);
+    }
+
+    #[Test]
+    public function placesWhoseFileAndLineReadAlikeAreStillTwoPlaces(): void
+    {
+        $this->handler()->install();
+
+        $this->process->raise(E_DEPRECATED, 'Old API.', '/app/a.php', 10);
+        $this->process->raise(E_DEPRECATED, 'Old API.', '/app/a.php1', 0);
+
+        self::assertCount(2, $this->reporter->incidents);
+    }
+
+    #[Test]
+    public function withoutARespondClosureNothingIsAnswered(): void
+    {
+        $incident = (new ErrorHandler(reporter: $this->reporter, process: $this->process))->handle(new LogicException('A bug.'));
+
+        self::assertSame([$incident], $this->reporter->incidents);
+    }
+
+    /** @param (\Closure(): mixed)|null $correlate */
+    private function handler(?\Closure $correlate = null): ErrorHandler
+    {
+        return new ErrorHandler(
+            reporter: $this->reporter,
+            respond: function (Incident $incident): void {
+                $this->answered[] = $incident;
+            },
+            correlate: $correlate,
+            process: $this->process,
+        );
+    }
+
+    /** @return array{int, int, int} error handlers, exception handlers, shutdown callbacks */
+    private function installed(): array
+    {
+        return [count($this->process->errorHandlers), count($this->process->exceptionHandlers), count($this->process->shutdownCallbacks)];
+    }
+}

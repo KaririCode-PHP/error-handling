@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling\Tests\Process;
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * What the net does to a real PHP process, which a test runner cannot show
+ * in its own: the exit status after an uncaught Throwable, a fatal error
+ * reported at shutdown, the 32 KiB reserve after a memory exhaustion
+ * (ADR-001, ADR-003). Each scenario of Fixture/net.php runs in a process of
+ * its own, with display_errors and log_errors off, as in production.
+ */
+#[CoversNothing]
+final class InstalledNetTest extends TestCase
+{
+    private const string ANSWER = "The server could not complete the request. Correlation ID: req-42\n";
+
+    #[Test]
+    public function anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255(): void
+    {
+        [$status, $reports, $answer] = self::scenario('uncaught');
+
+        self::assertSame([['uncaught', 'LogicException', 'A detail only the log may see.', 'req-42']], $reports);
+        self::assertSame(self::ANSWER, $answer, 'the caller reads the generic text, never the message or a trace');
+        self::assertSame(255, $status, 'PHP alone would exit with 0 once a handler ran');
+    }
+
+    #[Test]
+    public function aWarningIsThrownAndEndsTheProcessLikeAnyUncaughtThrowable(): void
+    {
+        [$status, $reports, $answer] = self::scenario('warning');
+
+        self::assertCount(1, $reports);
+        self::assertSame(['uncaught', 'ErrorException'], [$reports[0][0], $reports[0][1]]);
+        self::assertStringStartsWith('fopen(/nonexistent/', $reports[0][2]);
+        self::assertSame(self::ANSWER, $answer);
+        self::assertSame(255, $status);
+    }
+
+    #[Test]
+    public function anErrorSilencedByTheAtOperatorLetsTheCodeGoOn(): void
+    {
+        self::assertSame([0, [['went on']], ''], self::scenario('silenced'));
+    }
+
+    #[Test]
+    public function aDeprecationRaisedThreeTimesInOnePlaceIsReportedOnceAndTheCodeGoesOn(): void
+    {
+        [$status, $reports, $answer] = self::scenario('deprecation');
+
+        self::assertSame([['deprecated', 'ErrorException', 'Use total() instead.', 'req-42'], ['went on']], $reports);
+        self::assertSame('', $answer);
+        self::assertSame(0, $status);
+    }
+
+    #[Test]
+    public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(): void
+    {
+        [$status, $reports, $answer] = self::scenario('memory');
+
+        self::assertCount(1, $reports);
+        self::assertSame(['fatal', 'ErrorException', 'req-42'], [$reports[0][0], $reports[0][1], $reports[0][3]]);
+        self::assertStringStartsWith('Allowed memory size of 16777216 bytes exhausted', $reports[0][2]);
+        self::assertSame(self::ANSWER, $answer);
+        self::assertSame(255, $status);
+    }
+
+    #[Test]
+    public function afterUninstallPhpHandlesTheThrowableAsItWouldWithoutTheNet(): void
+    {
+        self::assertSame([255, [], ''], self::scenario('uninstalled'));
+    }
+
+    /**
+     * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr
+     */
+    private static function scenario(string $scenario): array
+    {
+        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $status = proc_close($process);
+
+        $lines = array_values(array_filter(explode("\n", $stdout), static fn(string $line): bool => $line !== ''));
+        $decoded = array_map(static function (string $line): array {
+            $values = json_decode($line, true);
+
+            if (!is_array($values)) {
+                return [$line];
+            }
+
+            return array_values(array_map(static fn(mixed $value): string => is_scalar($value) ? (string) $value : '', $values));
+        }, $lines);
+
+        return [$status, $decoded, $stderr];
+    }
+}

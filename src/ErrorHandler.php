@@ -1,0 +1,294 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling;
+
+use Closure;
+use ErrorException;
+use KaririCode\ErrorHandling\Contract\Process;
+use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\Process\PhpProcess;
+use KaririCode\ErrorHandling\Reporter\ErrorLogReporter;
+use Throwable;
+use WeakMap;
+
+/**
+ * The process-level net: once installed, it takes what nothing else caught,
+ * an uncaught Throwable, a PHP error or a fatal error at shutdown, reports
+ * each failure once and answers it through the respond closure, whatever
+ * protocol the process serves (KaririCode Specification ADR-001, decision
+ * 6; ADR-001).
+ *
+ * - An uncaught Throwable is reported as Uncaught, answered, and ends the
+ *   process with exit status 255, the status PHP gives it when no handler
+ *   is installed; once a handler has run, PHP would exit with 0 (ADR-003).
+ * - A PHP error that error_reporting() lets through, so not one silenced by
+ *   `@` or by the ini setting, is thrown as an ErrorException where it
+ *   happened. A deprecation is reported once for each place that raises it,
+ *   and the code goes on.
+ * - A fatal error (E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR) is
+ *   reported as Fatal at shutdown and answered. The 32 KiB that install()
+ *   reserves are freed first, so a memory exhaustion leaves room to report
+ *   it.
+ * - report() is for an edge that answered a failure itself, and handle()
+ *   for a worker loop that hands one over. Both report a Throwable once,
+ *   however often it arrives, and return its incident (ADR-002).
+ *
+ * ARFA 1.3: the default handler of Definition 4.3.1, at the boundary of the
+ * process: each error is handled by exactly one handler. Spec V4.3.3:
+ * final; its state is the installation and what it has reported.
+ *
+ * Preconditions: install() once, as early as the front controller or the
+ * console script allows. The respond closure writes only what the caller
+ * may read: the failure's message, generic for a fault of the server (Spec
+ * §23.6), and the correlation ID; never the Throwable's own message. The
+ * correlate closure returns the ID of the current request or trace; when it
+ * returns anything but a safe ID, or throws, the incident gets a new one.
+ *
+ * Thread-safety: one per process, used from its thread.
+ *
+ * Side effects: install() and uninstall() change PHP's error and exception
+ * handlers and register a shutdown function. The handlers report through
+ * the reporter, answer through the respond closure, and end the process
+ * after an uncaught Throwable.
+ *
+ * Example:
+ *
+ *     $errors = new ErrorHandler(
+ *         reporter: new LoggerReporter($logger),
+ *         respond: static function (Incident $incident): void {
+ *             fwrite(STDERR, "{$incident->failure->message} Correlation ID: {$incident->correlationId}\n");
+ *         },
+ *     );
+ *     $errors->install();
+ *
+ * References: KaririCode Specification ADR-001 (decision 6); ADR-001,
+ * ADR-002, ADR-003; Spec V4.3.3 §23.6; OWASP ASVS 5.0 V16.5.4.
+ *
+ * @see https://www.php.net/manual/en/function.set-exception-handler.php
+ *
+ * @api
+ */
+final class ErrorHandler
+{
+    private const int FATAL = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR;
+
+    private const int DEPRECATION = E_DEPRECATED | E_USER_DEPRECATED;
+
+    private const int UNCAUGHT_EXIT_STATUS = 255;
+
+    private const int RESERVED_BYTES = 32768;
+
+    private readonly ErrorLogReporter $fallback;
+
+    private readonly Reporter $reporter;
+
+    /** @var WeakMap<Throwable, Incident> the incident of each Throwable already reported */
+    private WeakMap $incidents;
+
+    /** @var array<string, array<int, true>> file => line => true, for each place whose deprecation is reported */
+    private array $deprecations = [];
+
+    private bool $installed = false;
+
+    private bool $shutdownRegistered = false;
+
+    private bool $reporting = false;
+
+    private string $reserved = '';
+
+    /**
+     * @param Reporter|null $reporter where incidents go; the PHP error log when null
+     * @param (Closure(Incident): void)|null $respond answers an Uncaught or a Fatal incident to the caller
+     * @param (Closure(): mixed)|null $correlate the ID of the current request or trace
+     */
+    public function __construct(
+        ?Reporter $reporter = null,
+        private readonly ?Closure $respond = null,
+        private readonly ?Closure $correlate = null,
+        private readonly Process $process = new PhpProcess(),
+    ) {
+        $this->fallback = new ErrorLogReporter($process);
+        $this->reporter = $reporter ?? $this->fallback;
+        /** @var WeakMap<Throwable, Incident> $incidents */
+        $incidents = new WeakMap();
+        $this->incidents = $incidents;
+    }
+
+    /** Stacks the error and exception handlers on PHP's and registers the shutdown check; again, it does nothing. */
+    public function install(): void
+    {
+        if ($this->installed) {
+            return;
+        }
+
+        $this->process->pushErrorHandler($this->onError(...));
+        $this->process->pushExceptionHandler($this->onUncaught(...));
+
+        if (!$this->shutdownRegistered) {
+            $this->process->atShutdown($this->onShutdown(...));
+            $this->shutdownRegistered = true;
+        }
+
+        $this->reserved = str_repeat("\0", self::RESERVED_BYTES);
+        $this->installed = true;
+    }
+
+    /** Removes both handlers; the shutdown check stays registered but does nothing until the next install(). */
+    public function uninstall(): void
+    {
+        if (!$this->installed) {
+            return;
+        }
+
+        $this->process->popExceptionHandler();
+        $this->process->popErrorHandler();
+        $this->release();
+        $this->installed = false;
+    }
+
+    /** Reports a Throwable nothing caught, once, and answers it; whether the process goes on is the caller's choice. */
+    public function handle(Throwable $error): Incident
+    {
+        $incident = $this->incidentOf($error, Disposition::Uncaught);
+        $this->answer($incident);
+
+        return $incident;
+    }
+
+    /** Reports, once, a failure an edge answered itself; its incident carries the correlation ID to quote. */
+    public function report(Throwable $error): Incident
+    {
+        return $this->incidentOf($error, Disposition::Answered);
+    }
+
+    private function onUncaught(Throwable $error): never
+    {
+        $this->handle($error);
+        $this->process->terminate(self::UNCAUGHT_EXIT_STATUS);
+    }
+
+    private function onError(int $severity, string $message, string $file, int $line): bool
+    {
+        // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
+        if ($this->reporting || ($this->process->errorReporting() & $severity) === 0) {
+            return false;
+        }
+
+        $error = new ErrorException($message, 0, $severity, $file, $line);
+
+        if (($severity & self::DEPRECATION) === 0) {
+            throw $error;
+        }
+
+        $this->deprecated($error);
+
+        return true;
+    }
+
+    private function onShutdown(): void
+    {
+        $this->release();
+        $last = $this->process->lastError();
+
+        if (!$this->installed || $last === null || ($last['type'] & self::FATAL) === 0) {
+            return;
+        }
+
+        $this->answer($this->incidentOf(new ErrorException($last['message'], 0, $last['type'], $last['file'], $last['line']), Disposition::Fatal));
+    }
+
+    private function deprecated(ErrorException $notice): void
+    {
+        $file = $notice->getFile();
+        $line = $notice->getLine();
+
+        if (isset($this->deprecations[$file][$line])) {
+            return;
+        }
+
+        $this->deprecations[$file][$line] = true;
+        $this->incidentOf($notice, Disposition::Deprecated);
+    }
+
+    private function incidentOf(Throwable $error, Disposition $disposition, ?string $correlationId = null): Incident
+    {
+        $known = $this->incidents[$error] ?? null;
+
+        if ($known !== null) {
+            return $known;
+        }
+
+        $incident = Incident::of($error, $disposition, $correlationId ?? $this->correlationId());
+        $this->incidents[$error] = $incident;
+        $this->deliver($incident);
+
+        return $incident;
+    }
+
+    private function deliver(Incident $incident): void
+    {
+        // A reporter that reports from inside report() reaches the PHP error log, not itself
+        if ($this->reporting) {
+            $this->fallBack($incident);
+
+            return;
+        }
+
+        $this->reporting = true;
+
+        try {
+            $this->reporter->report($incident);
+        } catch (Throwable $failure) {
+            $this->fallBack($incident, Incident::of($failure, Disposition::Uncaught, $incident->correlationId));
+        } finally {
+            $this->reporting = false;
+        }
+    }
+
+    private function fallBack(Incident ...$incidents): void
+    {
+        foreach ($incidents as $incident) {
+            try {
+                $this->fallback->report($incident);
+            } catch (Throwable) {
+                // The PHP error log is the last destination: nothing is left to report its failure to
+            }
+        }
+    }
+
+    private function answer(Incident $incident): void
+    {
+        if ($this->respond === null) {
+            return;
+        }
+
+        try {
+            ($this->respond)($incident);
+        } catch (Throwable $failure) {
+            $this->incidentOf($failure, Disposition::Uncaught, $incident->correlationId);
+        }
+    }
+
+    private function correlationId(): ?string
+    {
+        try {
+            return $this->correlate === null ? null : self::stringOrNull(($this->correlate)());
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private static function stringOrNull(mixed $id): ?string
+    {
+        return is_string($id) ? $id : null;
+    }
+
+    private function release(): void
+    {
+        if ($this->reserved !== '') {
+            $this->reserved = '';
+        }
+    }
+}

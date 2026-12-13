@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling\Reporter;
+
+use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\Disposition;
+use KaririCode\ErrorHandling\Incident;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
+
+/**
+ * Reports an incident to a PSR-3 logger at the level PSR-3 describes for
+ * it: critical for a failure nothing caught and for a fatal error ("an
+ * unexpected exception"), error for a failure an edge answered ("runtime
+ * errors that do not require immediate action but should typically be
+ * logged and monitored"), warning for a deprecation ("use of deprecated
+ * APIs"). The context carries the Throwable under `exception`, as PSR-3
+ * asks, with the class, the disposition, the category and the correlation
+ * ID (ADR-002).
+ *
+ * ARFA 1.3: the telemetry side of §12.3. Spec V4.3.3: final, immutable.
+ *
+ * Preconditions: the logger redacts what must not be stored (Spec §23.7);
+ * the Throwable reaches it with its message as written.
+ *
+ * Thread-safety: immutable; as safe as the logger.
+ *
+ * Side effects: one call to the logger per incident.
+ *
+ * Example:
+ *
+ *     $errors = new ErrorHandler(reporter: new LoggerReporter($logger));
+ *     // critical: "LogicException (uncaught), correlation ID 4bf92f3577b34da6a3ce929d0e0e4736"
+ *
+ * References: ADR-002; PSR-3 §1.2 and §1.3 (placeholders, the `exception`
+ * key) and the level descriptions of LoggerInterface.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
+ */
+final readonly class LoggerReporter implements Reporter
+{
+    public function __construct(private LoggerInterface $logger) {}
+
+    #[\Override]
+    public function report(Incident $incident): void
+    {
+        $this->logger->log(self::levelOf($incident->disposition), '{class} ({disposition}), correlation ID {correlation_id}', [
+            'exception' => $incident->error,
+            'class' => $incident->error::class,
+            'disposition' => $incident->disposition->value,
+            'category' => $incident->failure->category->value,
+            'correlation_id' => $incident->correlationId,
+        ]);
+    }
+
+    private static function levelOf(Disposition $disposition): string
+    {
+        return match ($disposition) {
+            Disposition::Uncaught, Disposition::Fatal => LogLevel::CRITICAL,
+            Disposition::Answered => LogLevel::ERROR,
+            Disposition::Deprecated => LogLevel::WARNING,
+        };
+    }
+}
