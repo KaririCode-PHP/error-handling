@@ -28,6 +28,7 @@ decision 6).
 - [Reporting once](#reporting-once)
 - [Correlation IDs](#correlation-ids)
 - [Edges and worker loops](#edges-and-worker-loops)
+- [In an application](#in-an-application)
 - [Limits](#limits)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -278,6 +279,55 @@ assert($edge($errors, new RuntimeException('Connection to db.internal refused.')
 assert($reported->getArrayCopy() === ['answered req-42']);
 ```
 
+## In an application
+
+`Provider\ErrorHandlingServiceProvider` puts the net in a container of
+kariricode/contract, such as kariricode/dependency-injection's, under the
+contract's name and under this package's class, as one instance (ADR-007).
+kariricode/runtime 4.1 takes it from there and installs it in `run()`. The
+incidents go to the container's PSR-3 logger when `Psr\Log\LoggerInterface`
+is bound, and to the PHP error log otherwise; the respond and correlate
+closures are the provider's:
+
+```php
+// illustrative — needs kariricode/framework, kariricode/runtime and kariricode/dependency-injection
+use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Provider\ErrorHandlingServiceProvider;
+use KaririCode\Framework\Application\Application;
+use KaririCode\Runtime\Provider\RuntimeServiceProvider;
+use KaririCode\Runtime\Runtime;
+
+$application = Application::create(
+    basePath: dirname(__DIR__),
+    environment: $environment,
+    container: $container,
+    providers: [
+        new ErrorHandlingServiceProvider(
+            respond: static function (Incident $incident): void {
+                if (!headers_sent()) {
+                    http_response_code(500);
+                    header('Content-Type: application/json');
+                }
+
+                echo json_encode(['error' => $incident->failure->message, 'correlation_id' => $incident->correlationId]);
+            },
+            correlate: static fn(): ?string => $_SERVER['HTTP_X_REQUEST_ID'] ?? null,
+        ),
+        new RuntimeServiceProvider(),
+        new AppServiceProvider(), // your routes, handlers and bindings
+    ],
+);
+$application->boot();
+
+$container->get(Runtime::class)->run($kernel); // installs the net, then serves
+```
+
+PHP-FPM and FrankenPHP fill `$_SERVER` for each request; under RoadRunner
+and Swoole the closure above finds no header, and each incident gets a new
+ID. The provider installs nothing: booting the application leaves PHP's
+handlers, and PHPUnit's in a test, as they were. A console script installs
+the net itself, with `$container->get(ErrorHandler::class)->install()`.
+
 ## Limits
 
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
@@ -299,6 +349,9 @@ assert($reported->getArrayCopy() === ['answered req-42']);
   knows only the port cannot call `handle()` or `uninstall()`, and reads
   the correlation ID of an incident, not its failure or disposition
   (ADR-006).
+- `ErrorHandlingServiceProvider` binds the net and installs nothing: a
+  process that never calls kariricode/runtime's `run()` or `install()` has
+  no net (ADR-007).
 
 ## Conformance
 
@@ -319,7 +372,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 8 public types are tagged `@api` and covered: within 1.x, a release
+The 9 public types are tagged `@api` and covered: within 1.x, a release
 does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
 breaks a caller (KaririCode Specification 4.6 §32.3). No type is
@@ -373,13 +426,14 @@ Other kcode commands that serve this repository:
 
 | Document | |
 |---|---|
-| [SPEC-001](docs/spec/SPEC-001-error-handling.md) | the handlers, reporting once, reporters, correlation IDs |
+| [SPEC-001](docs/spec/SPEC-001-error-handling.md) | the handlers, the port and the provider, reporting once, reporters, correlation IDs |
 | [ADR-001](docs/adr/ADR-001-the-process-level-net.md) | the process-level net |
 | [ADR-002](docs/adr/ADR-002-report-once.md) | report once, with a correlation ID |
 | [ADR-003](docs/adr/ADR-003-the-process-seam.md) | the process seam, and exit status 255 |
 | [ADR-004](docs/adr/ADR-004-toolchain-through-kcode.md) | quality gates through kcode |
 | [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) | the compatibility promise |
 | [ADR-006](docs/adr/ADR-006-the-contract-port.md) | the contract's error-handling port |
+| [ADR-007](docs/adr/ADR-007-the-service-provider.md) | the service provider |
 | [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting, threat model, ASVS map |
 

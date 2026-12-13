@@ -1,6 +1,6 @@
 # SPEC-001 — kariricode/error-handling
 
-**Version:** 1.1.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Version:** 1.2.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
 **Date:** 2026-12-12
 
 ## 1. Scope
@@ -14,8 +14,9 @@ encodes no protocol: kariricode/http, grpc, graphql, websocket, sse and
 console encode the failures that reach their edges (ADR-001).
 
 Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
-ADR-006), `kariricode/exception` ^2.1 (`Failure`, `Category`) and
-`psr/log` ^3.0, imported only by `Reporter\LoggerReporter`.
+ADR-006, and the DI contracts of the provider, ADR-007),
+`kariricode/exception` ^2.1 (`Failure`, `Category`) and `psr/log` ^3.0,
+imported only by `Reporter\LoggerReporter` and the provider.
 
 ## 2. Types
 
@@ -29,6 +30,7 @@ ADR-006), `kariricode/exception` ^2.1 (`Failure`, `Category`) and
 | `Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
 | `Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
 | `Process\PhpProcess` | final readonly | the only class that calls PHP's error functions |
+| `Provider\ErrorHandlingServiceProvider` | final readonly | binds the net in an application's container (ADR-007) |
 
 ## 3. The handlers
 
@@ -57,6 +59,17 @@ Both return the `Incident`.
 (`correlationId`), so a component that may not require this package, such
 as kariricode/runtime 4.1, installs the net and reports through it
 (ADR-006). `handle()` and `uninstall()` stay outside the port.
+
+`Provider\ErrorHandlingServiceProvider` implements kariricode/contract's
+`DI\ServiceProvider` (ADR-007). `register()` binds the net as a singleton
+under `ErrorHandler`, and the contract's `ErrorHandling\ErrorHandler` to
+the same instance, where kariricode/runtime's `RuntimeFactory` takes it.
+The reporter is `LoggerReporter` over the container's
+`Psr\Log\LoggerInterface` when one is bound, and the PHP error log
+otherwise; another type under that name fails with PHP's TypeError when
+the net is built. The respond and correlate closures are the provider's
+constructor values. `boot()` does nothing: the runtime's `run()`, or a
+console script, installs the net.
 
 ## 4. Reporting once
 
@@ -102,7 +115,9 @@ The package declares no exception and claims no block of error codes. The
 only Throwable it creates is PHP's `ErrorException`, from a PHP error.
 Nothing it calls is allowed to escape a handler: failures of the reporter
 and of the respond closure are reported (§4), and a failure of the PHP
-error log is dropped.
+error log is dropped. Outside the handlers, a container entry under
+`Psr\Log\LoggerInterface` that is not a logger fails with PHP's own
+TypeError when the provider builds the net (§3).
 
 ## 8. ARFA 1.3
 
@@ -117,7 +132,9 @@ error log is dropped.
 - KaririCode Specification ADR-001, decisions 3 and 6.
 - KaririCode Specification 4.6 §13, §23.6, §23.7, §23.9, §32.3.
 - ARFA 1.3 Definition 4.3.1, §7.2, §12.3.
-- kariricode/contract ADR-012 and SPEC-001 §8.9 (the error-handling
-  port); kariricode/runtime ADR-009 (the error handler).
+- kariricode/contract ADR-005 (providers live with the components),
+  ADR-012 and SPEC-001 §8.9 (the error-handling port); kariricode/runtime
+  ADR-009 (the error handler); kariricode/framework ADR-003, ADR-007 and
+  ADR-013.
 - PSR-3; OWASP ASVS 5.0 V16; MITRE CWE-117 and CWE-209.
-- ADR-001 to ADR-006.
+- ADR-001 to ADR-007.

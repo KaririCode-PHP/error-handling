@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling\Provider;
+
+use Closure;
+use KaririCode\Contract\DI\BindableContainer;
+use KaririCode\Contract\DI\ServiceProvider;
+use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
+use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\ErrorHandler;
+use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Reporter\LoggerReporter;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Puts the net in an application's container, once, under
+ * kariricode/contract's ErrorHandling\ErrorHandler, where
+ * kariricode/runtime's RuntimeFactory looks for it, and under this
+ * package's ErrorHandler, for the code that calls handle() or uninstall()
+ * (ADR-007).
+ *
+ * - The incidents go to the container's PSR-3 logger, through
+ *   LoggerReporter, when Psr\Log\LoggerInterface is bound; otherwise to
+ *   the PHP error log.
+ * - The respond and correlate closures are the provider's constructor
+ *   values, given where the entry script builds the provider.
+ * - register() only binds and boot() does nothing: installing changes the
+ *   process, so kariricode/runtime's run() installs the net, or a console
+ *   script does, never the boot. A test that boots the application keeps
+ *   PHPUnit's handlers.
+ *
+ * ARFA 1.3 P4: the component's own entry into the container, through the
+ * contract's port. Spec 4.6: final, immutable.
+ *
+ * Preconditions: the container passes itself to the factories, as
+ * kariricode/dependency-injection does. An entry under
+ * Psr\Log\LoggerInterface holds a PSR-3 logger; another type fails with
+ * PHP's TypeError when the net is built.
+ *
+ * Thread-safety: immutable; register() runs once, while the application
+ * boots.
+ *
+ * Side effects: register() writes two bindings; the net is built the
+ * first time either is resolved, and the contract's name resolves to the
+ * same one.
+ *
+ * Example:
+ *
+ *     (new ErrorHandlingServiceProvider(correlate: $requestId))->register($container);
+ *     (new RuntimeServiceProvider())->register($container);
+ *     $container->get(Runtime::class)->run($kernel); // run() installs the net
+ *
+ * References: ADR-006, ADR-007; kariricode/contract's DI\ServiceProvider
+ * (providers live with the components) and ErrorHandling\ErrorHandler;
+ * kariricode/runtime's RuntimeFactory; PSR-11.
+ *
+ * @see https://www.php-fig.org/psr/psr-11/
+ *
+ * @api
+ */
+final readonly class ErrorHandlingServiceProvider implements ServiceProvider
+{
+    /**
+     * @param (Closure(Incident): void)|null $respond answers an Uncaught or a Fatal incident to the caller
+     * @param (Closure(): mixed)|null $correlate the ID of the current request or trace
+     */
+    public function __construct(
+        private ?Closure $respond = null,
+        private ?Closure $correlate = null,
+    ) {}
+
+    #[\Override]
+    public function register(BindableContainer $container): void
+    {
+        $container->bind(
+            ErrorHandler::class,
+            fn(BindableContainer $container): ErrorHandler => new ErrorHandler(
+                reporter: self::reporter($container),
+                respond: $this->respond,
+                correlate: $this->correlate,
+            ),
+            singleton: true,
+        );
+        $container->bind(
+            ErrorHandlerContract::class,
+            static fn(BindableContainer $container): mixed => $container->get(ErrorHandler::class),
+        );
+    }
+
+    #[\Override]
+    public function boot(): void
+    {
+        // Nothing: run() of kariricode/runtime, or a console script, installs the net.
+    }
+
+    private static function reporter(BindableContainer $container): ?Reporter
+    {
+        if (!$container->has(LoggerInterface::class)) {
+            return null;
+        }
+
+        /** @var LoggerInterface $logger the entry under PSR-3's name; another type fails in LoggerReporter's constructor */
+        $logger = $container->get(LoggerInterface::class);
+
+        return new LoggerReporter($logger);
+    }
+}
