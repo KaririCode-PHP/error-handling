@@ -31,8 +31,9 @@ component's committed configs when `devkit.php` sets
 - CI installs kcode 1.8.0 by version and SHA-256, runs the gates on PHP 8.4
   and the suites on PHP 8.5 with the lowest dependencies the constraints
   allow. Dependency review runs on pull requests once the repository is
-  public: GitHub offers it to a private repository only with GitHub Code
-  Security or Advanced Security.
+  public and its dependency graph is on, in the repository settings: GitHub
+  offers it to a private repository only with GitHub Code Security or
+  Advanced Security.
 - PHPUnit has three suites: `unit`, `conformance`, and `process`, whose
   scenarios run in a PHP process of their own (ADR-003).
 - Each check of Spec §29.1 keeps its Composer script name, `perf-audit`

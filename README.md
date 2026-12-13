@@ -1,6 +1,7 @@
 # KaririCode Error Handling
 
 [![CI](https://github.com/KaririCode-PHP/error-handling/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/error-handling/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/error-handling)](https://packagist.org/packages/kariricode/error-handling)
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
@@ -20,7 +21,6 @@ decision 6).
 
 ## Contents
 
-- [Status](#status)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -38,12 +38,6 @@ decision 6).
 - [Changelog](#changelog)
 - [License](#license)
 
-## Status
-
-1.0.0 is complete and not released yet: the package is not on Packagist.
-Until it is, Composer finds it through the `repositories` entry of
-Installation.
-
 ## Requirements
 
 - PHP ^8.4
@@ -52,22 +46,9 @@ Installation.
 
 ## Installation
 
-Declare the repository first, while the package is not on Packagist:
-
-```json
-{
-    "repositories": [
-        {"type": "vcs", "url": "https://github.com/KaririCode-PHP/error-handling"}
-    ]
-}
-```
-
 ```bash
-composer require kariricode/error-handling:1.x-dev
+composer require kariricode/error-handling
 ```
-
-Once 1.0.0 is on Packagist, `composer require kariricode/error-handling` is
-enough.
 
 ## Usage
 
@@ -344,7 +325,7 @@ Other kcode commands that serve this repository:
 | `kcode assure --profile=fast` | style, static analysis, complexity and the loop audit, while working |
 | `kcode spec:check` | checks `composer.json` and the root configs against the Specification |
 | `kcode docs:examples:run` | runs the PHP examples of this README and of `docs/` |
-| `kcode docs:lint`, `kcode docs:references` | checks the Markdown links and their anchors |
+| `kcode docs:verify`, `kcode docs:lint`, `kcode docs:references` | check the structure of the documentation, its Markdown, its local links and their anchors |
 | `kcode --help` | lists every command of the installed kcode |
 
 ## Documentation
