@@ -6,6 +6,7 @@ namespace KaririCode\ErrorHandling;
 
 use Closure;
 use ErrorException;
+use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\Process\PhpProcess;
@@ -36,7 +37,7 @@ use WeakMap;
  *   however often it arrives, and return its incident (ADR-002).
  *
  * ARFA 1.3: the default handler of Definition 4.3.1, at the boundary of the
- * process: each error is handled by exactly one handler. Spec V4.3.3:
+ * process: each error is handled by exactly one handler. Spec 4.6:
  * final; its state is the installation and what it has reported.
  *
  * Preconditions: install() once, as early as the front controller or the
@@ -63,14 +64,18 @@ use WeakMap;
  *     );
  *     $errors->install();
  *
+ * It implements kariricode/contract's ErrorHandling\ErrorHandler, the port
+ * through which kariricode/runtime installs it and reports each failed
+ * request (ADR-006).
+ *
  * References: KaririCode Specification ADR-001 (decision 6); ADR-001,
- * ADR-002, ADR-003; Spec V4.3.3 §23.6; OWASP ASVS 5.0 V16.5.4.
+ * ADR-002, ADR-003, ADR-006; Spec 4.6 §23.6; OWASP ASVS 5.0 V16.5.4.
  *
  * @see https://www.php.net/manual/en/function.set-exception-handler.php
  *
  * @api
  */
-final class ErrorHandler
+final class ErrorHandler implements ErrorHandlerContract
 {
     private const int FATAL = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR;
 
@@ -117,6 +122,7 @@ final class ErrorHandler
     }
 
     /** Stacks the error and exception handlers on PHP's and registers the shutdown check; again, it does nothing. */
+    #[\Override]
     public function install(): void
     {
         if ($this->installed) {
@@ -158,6 +164,7 @@ final class ErrorHandler
     }
 
     /** Reports, once, a failure an edge answered itself; its incident carries the correlation ID to quote. */
+    #[\Override]
     public function report(Throwable $error): Incident
     {
         return $this->incidentOf($error, Disposition::Answered);

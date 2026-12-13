@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\ErrorHandling\Tests\Unit;
 
 use ErrorException;
+use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
+use KaririCode\Contract\ErrorHandling\Incident as IncidentContract;
 use KaririCode\ErrorHandling\Disposition;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
@@ -48,6 +50,23 @@ final class ErrorHandlerTest extends TestCase
         $this->handler()->install();
 
         self::assertSame([1, 1, 1], $this->installed());
+    }
+
+    #[Test]
+    public function anEdgeThatKnowsOnlyTheContractsPortReportsOnceAndQuotesTheCorrelationId(): void
+    {
+        $errors = $this->handler(static fn(): string => 'req-42');
+        self::assertInstanceOf(ErrorHandlerContract::class, $errors);
+        $edge = static fn(ErrorHandlerContract $port, \Throwable $failure): IncidentContract => $port->report($failure);
+        $failure = new RuntimeException('connection to db.internal refused');
+
+        $incident = $edge($errors, $failure);
+
+        self::assertInstanceOf(IncidentContract::class, $incident);
+        self::assertSame('req-42', $incident->correlationId);
+        self::assertSame($incident, $edge($errors, $failure), 'the same incident, reported once');
+        self::assertSame(['answered RuntimeException'], $this->reporter->summary());
+        self::assertSame([], $this->answered, 'report() answers nothing');
     }
 
     #[Test]

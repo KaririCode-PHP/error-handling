@@ -44,7 +44,23 @@ are summarized here; the authoritative wording is in
 
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
-| V16.3.4 unexpected errors are logged | 2 | every uncaught Throwable, fatal error and deprecation reaches the reporter, once | give a reporter that reaches the log | `ErrorHandlerTest::anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255`, `aFatalErrorIsReportedAndAnsweredAtShutdown`; `InstalledNetTest` |
+| V16.3.4 unexpected errors are logged | 2 | every uncaught Throwable, fatal error and deprecation reaches the reporter, once | give a reporter that reaches the log | `ErrorHandlerTest::anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255`, `aFatalErrorIsReportedAndAnsweredAtShutdown`, `anEdgeThatKnowsOnlyTheContractsPortReportsOnceAndQuotesTheCorrelationId`; `InstalledNetTest` |
 | V16.4.1 log injection | 2 | correlation IDs restricted to `[A-Za-z0-9._-]{1,128}`; control characters escaped by `ErrorLogReporter` | a PSR-3 logger that encodes its fields | `IncidentTest::anUnsafeOrMissingIdIsReplacedByANewOne`, `ErrorLogReporterTest::aControlCharacterCannotForgeALine` |
 | V16.5.1 generic message to the consumer | 2 | the respond closure gets the failure's text, generic for a fault of the server, never the Throwable's message | write only `$incident->failure->message` and the correlation ID | `IncidentTest::theIncidentKeepsTheThrowableWhatBecameOfItAndItsClassification`, `InstalledNetTest::anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255` |
 | V16.5.4 a last-resort handler | 3 | `install()` takes every unhandled Throwable and fatal error and keeps its details for the log; a worker loop calls `handle()` and goes on | install it before anything else runs | `InstalledNetTest` |
+
+## Supply chain
+
+- Runtime dependencies: `kariricode/contract`, the error-handling port that
+  `ErrorHandler` and `Incident` implement (ADR-006); `kariricode/exception`,
+  the classification of a failure, which builds on the contract alone;
+  `psr/log`, the interface `LoggerReporter` writes to.
+- `composer.lock` is committed. `composer security` validates the manifest,
+  audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
+  for advisories, and scans the tree for secrets.
+- `composer sbom` writes a CycloneDX document; CI keeps it as a build
+  artifact.
+- CI installs kcode with a verified checksum, pins every action by its full
+  commit SHA and runs the dependency review on pull requests.
+- Release tags are created and signed by the maintainer (Specification 4.6
+  §32.2).

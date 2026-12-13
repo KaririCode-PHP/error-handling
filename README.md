@@ -41,6 +41,8 @@ decision 6).
 ## Requirements
 
 - PHP ^8.4
+- `kariricode/contract` ^2.15, for the error-handling port that
+  `ErrorHandler` and `Incident` implement (ADR-006)
 - `kariricode/exception` ^2.1, for the classification of a failure
 - `psr/log` ^3.0, the interface only; `LoggerReporter` uses it
 
@@ -242,6 +244,40 @@ while (($job = $queue->next()) !== null) {
 }
 ```
 
+`ErrorHandler` and `Incident` implement kariricode/contract's
+`ErrorHandling\ErrorHandler` and `ErrorHandling\Incident`, so a package
+that may not require this one reaches the net through the contract
+(ADR-006). kariricode/runtime 4.1 takes it that way,
+`Runtime::boot()->useErrorHandler($errors)->run($kernel)`: `run()`
+installs it, and each failed request is reported through it once. An edge
+that knows only the port reports a failure and quotes its correlation ID:
+
+```php
+use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
+use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\ErrorHandler;
+use KaririCode\ErrorHandling\Incident;
+
+$reported = new ArrayObject();
+$errors = new ErrorHandler(
+    reporter: new class ($reported) implements Reporter {
+        public function __construct(private ArrayObject $reported) {}
+
+        public function report(Incident $incident): void
+        {
+            $this->reported[] = "{$incident->disposition->value} {$incident->correlationId}";
+        }
+    },
+    correlate: static fn(): string => 'req-42',
+);
+
+// the edge holds the contract's type, not this package's
+$edge = static fn(ErrorHandlerContract $net, Throwable $failure): string => $net->report($failure)->correlationId;
+
+assert($edge($errors, new RuntimeException('Connection to db.internal refused.')) === 'req-42');
+assert($reported->getArrayCopy() === ['answered req-42']);
+```
+
 ## Limits
 
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
@@ -259,6 +295,10 @@ while (($job = $queue->next()) !== null) {
   back to the PHP error log (ADR-002).
 - Under PHP-FPM an uncaught Throwable ends the request; the exit status
   only matters to the CLI (ADR-003).
+- The contract's port has `install()` and `report()` only: an edge that
+  knows only the port cannot call `handle()` or `uninstall()`, and reads
+  the correlation ID of an incident, not its failure or disposition
+  (ADR-006).
 
 ## Conformance
 
@@ -284,11 +324,12 @@ does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
 breaks a caller (KaririCode Specification 4.6 §32.3). No type is
 `@experimental` or `@internal`. The promise also covers the values of
-`Disposition`, the PSR-3 level `LoggerReporter` gives each one and exit
-status 255. It does not cover the wording of the records `ErrorLogReporter`
-and `LoggerReporter` write, the generic texts, which kariricode/exception
-owns, or performance. [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md)
-sets the promise.
+`Disposition`, the PSR-3 level `LoggerReporter` gives each one, exit status
+255 and the contract's interfaces that `ErrorHandler` and `Incident`
+implement (ADR-006). It does not cover the wording of the records
+`ErrorLogReporter` and `LoggerReporter` write, the generic texts, which
+kariricode/exception owns, or performance.
+[ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) sets the promise.
 
 ## Development
 
@@ -338,6 +379,7 @@ Other kcode commands that serve this repository:
 | [ADR-003](docs/adr/ADR-003-the-process-seam.md) | the process seam, and exit status 255 |
 | [ADR-004](docs/adr/ADR-004-toolchain-through-kcode.md) | quality gates through kcode |
 | [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) | the compatibility promise |
+| [ADR-006](docs/adr/ADR-006-the-contract-port.md) | the contract's error-handling port |
 | [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting, threat model, ASVS map |
 
