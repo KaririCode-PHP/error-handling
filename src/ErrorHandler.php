@@ -87,7 +87,7 @@ final class ErrorHandler
     /** @var WeakMap<Throwable, Incident> the incident of each Throwable already reported */
     private WeakMap $incidents;
 
-    /** @var array<string, true> the places, "file:line", whose deprecation is reported */
+    /** @var array<string, array<int, true>> file => line => true, for each place whose deprecation is reported */
     private array $deprecations = [];
 
     private bool $installed = false;
@@ -169,7 +169,7 @@ final class ErrorHandler
         $this->process->terminate(self::UNCAUGHT_EXIT_STATUS);
     }
 
-    private function onError(int $severity, string $message, string $file = '', int $line = 0): bool
+    private function onError(int $severity, string $message, string $file, int $line): bool
     {
         // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
         if ($this->reporting || ($this->process->errorReporting() & $severity) === 0) {
@@ -201,13 +201,14 @@ final class ErrorHandler
 
     private function deprecated(ErrorException $notice): void
     {
-        $place = $notice->getFile() . ':' . $notice->getLine();
+        $file = $notice->getFile();
+        $line = $notice->getLine();
 
-        if (isset($this->deprecations[$place])) {
+        if (isset($this->deprecations[$file][$line])) {
             return;
         }
 
-        $this->deprecations[$place] = true;
+        $this->deprecations[$file][$line] = true;
         $this->incidentOf($notice, Disposition::Deprecated);
     }
 
@@ -272,12 +273,8 @@ final class ErrorHandler
 
     private function correlationId(): ?string
     {
-        if ($this->correlate === null) {
-            return null;
-        }
-
         try {
-            return self::stringOrNull(($this->correlate)());
+            return $this->correlate === null ? null : self::stringOrNull(($this->correlate)());
         } catch (Throwable) {
             return null;
         }

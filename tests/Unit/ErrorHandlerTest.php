@@ -241,8 +241,8 @@ final class ErrorHandlerTest extends TestCase
         $error = $this->reporter->incidents[0]->error;
         self::assertInstanceOf(ErrorException::class, $error);
         self::assertSame(
-            [$type, 'Allowed memory size of 134217728 bytes exhausted', '/app/src/Export.php', 88],
-            [$error->getSeverity(), $error->getMessage(), $error->getFile(), $error->getLine()],
+            [$type, 'Allowed memory size of 134217728 bytes exhausted', '/app/src/Export.php', 88, 0],
+            [$error->getSeverity(), $error->getMessage(), $error->getFile(), $error->getLine(), $error->getCode()],
         );
         self::assertSame($this->reporter->incidents, $this->answered);
     }
@@ -413,20 +413,34 @@ final class ErrorHandlerTest extends TestCase
     #[Test]
     public function aRespondClosureThatFailsHasItsFailureReportedUnderTheSameId(): void
     {
+        $calls = 0;
         $errors = new ErrorHandler(
             reporter: $this->reporter,
             respond: static function (): void {
                 throw new RuntimeException('Headers already sent.');
             },
-            correlate: static fn(): string => 'req-42',
+            correlate: static function () use (&$calls): string {
+                return 'req-' . ++$calls;
+            },
             process: $this->process,
         );
 
         $incident = $errors->handle(new LogicException('A bug.'));
 
         self::assertSame(['uncaught LogicException', 'uncaught RuntimeException'], $this->reporter->summary());
-        self::assertSame(['req-42', 'req-42'], array_map(static fn(Incident $reported): string => $reported->correlationId, $this->reporter->incidents));
+        self::assertSame(['req-1', 'req-1'], array_map(static fn(Incident $reported): string => $reported->correlationId, $this->reporter->incidents));
         self::assertSame($incident, $this->reporter->incidents[0]);
+    }
+
+    #[Test]
+    public function placesWhoseFileAndLineReadAlikeAreStillTwoPlaces(): void
+    {
+        $this->handler()->install();
+
+        $this->process->raise(E_DEPRECATED, 'Old API.', '/app/a.php', 10);
+        $this->process->raise(E_DEPRECATED, 'Old API.', '/app/a.php1', 0);
+
+        self::assertCount(2, $this->reporter->incidents);
     }
 
     #[Test]
