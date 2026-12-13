@@ -85,6 +85,7 @@ final class ErrorHandlingServiceProviderTest extends TestCase
     #[Test]
     public function theRespondAndCorrelateClosuresOfTheProviderAreTheNets(): void
     {
+        /** @var ArrayObject<int, string> $answers what the caller reads */
         $answers = new ArrayObject();
         $container = new ArrayContainer();
         $container->instance(LoggerInterface::class, new RecordingLogger());
