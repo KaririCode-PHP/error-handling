@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ErrorHandling\Tests\Unit\Reporter;
+
+use KaririCode\ErrorHandling\Disposition;
+use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Reporter\LoggerReporter;
+use KaririCode\ErrorHandling\Tests\Support\RecordingLogger;
+use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LogLevel;
+
+#[CoversClass(LoggerReporter::class)]
+#[UsesClass(Incident::class)]
+final class LoggerReporterTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{Disposition, string}>
+     */
+    public static function levels(): iterable
+    {
+        yield 'uncaught: an unexpected exception' => [Disposition::Uncaught, LogLevel::CRITICAL];
+        yield 'fatal: an unexpected exception' => [Disposition::Fatal, LogLevel::CRITICAL];
+        yield 'answered: logged and monitored' => [Disposition::Answered, LogLevel::ERROR];
+        yield 'deprecated: use of deprecated APIs' => [Disposition::Deprecated, LogLevel::WARNING];
+    }
+
+    #[Test]
+    #[DataProvider('levels')]
+    public function eachDispositionTakesTheLevelPsr3DescribesForIt(Disposition $disposition, string $level): void
+    {
+        $logger = new RecordingLogger();
+
+        (new LoggerReporter($logger))->report(Incident::of(new LogicException('A bug.'), $disposition));
+
+        self::assertCount(1, $logger->records);
+        self::assertSame($level, $logger->records[0]['level']);
+    }
+
+    #[Test]
+    public function theRecordCarriesTheThrowableAndWhatTiesItToTheAnswer(): void
+    {
+        $logger = new RecordingLogger();
+        $error = new LogicException('Ledger 7 has no owner.');
+
+        (new LoggerReporter($logger))->report(Incident::of($error, Disposition::Uncaught, 'req-42'));
+
+        self::assertSame('{class} ({disposition}), correlation ID {correlation_id}', $logger->records[0]['message']);
+        self::assertSame(
+            ['exception' => $error, 'class' => LogicException::class, 'disposition' => 'uncaught', 'category' => 'INTERNAL', 'correlation_id' => 'req-42'],
+            $logger->records[0]['context'],
+        );
+    }
+}

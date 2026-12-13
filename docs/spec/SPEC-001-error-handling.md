@@ -1,0 +1,114 @@
+# SPEC-001 — kariricode/error-handling
+
+**Version:** 1.0.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Date:** 2026-12-12
+
+## 1. Scope
+
+kariricode/error-handling is the process-level net of KaririCode
+Specification ADR-001, decision 6. Installed once, it takes what no edge
+caught: an uncaught Throwable, a PHP error, a fatal error at shutdown. It
+reports each failure once, with a correlation ID, and answers it through a
+closure the application gives, whatever protocol the process serves. It
+encodes no protocol: kariricode/http, grpc, graphql, websocket, sse and
+console encode the failures that reach their edges (ADR-001).
+
+Dependencies: `kariricode/exception` ^2.1 (`Failure`, `Category`) and
+`psr/log` ^3.0, imported only by `Reporter\LoggerReporter`.
+
+## 2. Types
+
+| Type | Kind | Role |
+|---|---|---|
+| `ErrorHandler` | final class | installs the handlers; `handle()`, `report()` (ADR-001, ADR-002) |
+| `Incident` | final readonly | a Throwable, its `Failure`, its `Disposition`, a correlation ID (ADR-002) |
+| `Disposition` | enum, string-backed | `uncaught`, `fatal`, `answered`, `deprecated` |
+| `Contract\Reporter` | interface | where incidents go |
+| `Contract\Process` | interface | PHP's process-wide error state (ADR-003) |
+| `Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
+| `Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
+| `Process\PhpProcess` | final readonly | the only class that calls PHP's error functions |
+
+## 3. The handlers
+
+`install()` pushes an error handler and an exception handler through the
+`Process` port, registers one shutdown function on the first call, and
+reserves 32 KiB. A second call does nothing. `uninstall()` pops both
+handlers and frees the reserve; the shutdown function stays registered and
+does nothing until the next `install()`.
+
+| What happens | What the net does | Disposition | Answered | The process |
+|---|---|---|---|---|
+| A Throwable nothing caught | reports it, answers it, `terminate(255)` | `uncaught` | yes | ends with 255 |
+| A PHP error, not a deprecation, that `error_reporting()` lets through | throws `ErrorException` (code 0, the severity, file and line) where it was raised | — | — | goes on if the code catches it |
+| A deprecation that `error_reporting()` lets through | reports it the first time its file and line raise it; returns `true` | `deprecated` | no | goes on |
+| An error that `error_reporting()` silences (the ini level, `@`) | returns `false`: PHP handles it | — | — | goes on |
+| An error raised while a reporter runs | returns `false`: PHP handles it | — | — | goes on |
+| A fatal error: `error_get_last()` holds `E_ERROR`, `E_PARSE`, `E_CORE_ERROR` or `E_COMPILE_ERROR` at shutdown | frees the reserve, reports it as an `ErrorException`, answers it | `fatal` | yes | ends with PHP's status, 255 |
+
+`handle(Throwable)` reports a Throwable as `uncaught` and answers it, but
+does not end the process: a worker loop calls it. `report(Throwable)`
+reports a failure an edge answered, as `answered`, without answering it.
+Both return the `Incident`.
+
+## 4. Reporting once
+
+- The handler keeps each Throwable's incident in a `WeakMap`. A Throwable
+  that arrives again, through `handle()`, `report()` or a handler, gets the
+  same incident and is not reported again; its first disposition stays.
+- A deprecation is reported once for each `file:line`.
+- The reporter is called inside a guard. A Throwable the reporter throws
+  sends the incident and that failure, under the same correlation ID, to
+  `ErrorLogReporter`; a failure of the error log itself is dropped. An
+  incident created while the reporter runs goes to the error log directly.
+- A Throwable the respond closure throws is reported as `uncaught` under
+  the incident's correlation ID, and not answered.
+
+## 5. Reporters
+
+| Disposition | `LoggerReporter` level | PSR-3 description |
+|---|---|---|
+| `uncaught`, `fatal` | critical | an unexpected exception |
+| `answered` | error | runtime errors that should be logged and monitored |
+| `deprecated` | warning | use of deprecated APIs |
+
+`LoggerReporter` logs `{class} ({disposition}), correlation ID
+{correlation_id}` with the context keys `exception` (the Throwable),
+`class`, `disposition`, `category` and `correlation_id`.
+
+`ErrorLogReporter` writes one record to the PHP error log:
+`<disposition> <class> [<category>] <correlation ID>: <message> in
+<file>:<line>`, then `Stack trace:` and the trace, then `Caused by <class>:
+<message> in <file>:<line>` for each previous exception. Control
+characters of the messages and file names are escaped with `addcslashes()`.
+
+## 6. Correlation IDs
+
+The correlate closure returns the ID of the current request or trace. The
+ID is kept when it matches `[A-Za-z0-9._-]{1,128}`; otherwise, and when the
+closure returns no string or throws, `Incident::of()` draws a new one: 32
+lowercase hexadecimal digits from `random_bytes(16)`.
+
+## 7. Error model
+
+The package declares no exception and claims no block of error codes. The
+only Throwable it creates is PHP's `ErrorException`, from a PHP error.
+Nothing it calls is allowed to escape a handler: failures of the reporter
+and of the respond closure are reported (§4), and a failure of the PHP
+error log is dropped.
+
+## 8. ARFA 1.3
+
+| Principle | Here |
+|---|---|
+| Definition 4.3.1, the default handler | the net takes every error no edge handled, and handles each one once |
+| §12.3, error information disclosure | the respond closure gets the failure's text, generic for a fault of the server; the Throwable goes to the reporter |
+| §7.2, protocol adapters | none here: the edges encode their own protocol |
+
+## 9. References
+
+- KaririCode Specification ADR-001, decisions 3 and 6.
+- KaririCode Spec V4.3.3 §13, §23.6, §23.7, §23.9, §32.3.
+- ARFA 1.3 Definition 4.3.1, §7.2, §12.3.
+- PSR-3; OWASP ASVS 5.0 V16; MITRE CWE-117 and CWE-209.
+- ADR-001 to ADR-004.

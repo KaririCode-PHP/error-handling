@@ -1,0 +1,105 @@
+{
+    "name": "kariricode/error-handling",
+    "description": "The process-level net of KaririCode: uncaught exceptions, PHP errors turned into ErrorException and fatal errors at shutdown, each reported once with a correlation ID, whatever protocol the process serves.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "kariricode",
+        "error-handling",
+        "exception-handler",
+        "error-handler",
+        "fatal-error",
+        "shutdown",
+        "psr-3",
+        "correlation-id"
+    ],
+    "homepage": "https://github.com/KaririCode-PHP/error-handling",
+    "authors": [
+        {
+            "name": "Walmir Silva",
+            "email": "walmir.silva@kariricode.org",
+            "homepage": "https://kariricode.org",
+            "role": "Lead Architect"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/KaririCode-PHP/error-handling/issues",
+        "source": "https://github.com/KaririCode-PHP/error-handling",
+        "security": "https://github.com/KaririCode-PHP/error-handling/security/policy"
+    },
+    "require": {
+        "php": "^8.4",
+        "kariricode/exception": "^2.1",
+        "psr/log": "^3.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "KaririCode\\ErrorHandling\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "KaririCode\\ErrorHandling\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "extra": {
+        "kariricode": {
+            "arfa": {
+                "version": "1.3",
+                "level": 1
+            },
+            "asvs": {
+                "version": "5.0",
+                "level": 1
+            },
+            "spec": "4.6.0"
+        },
+        "branch-alias": {
+            "dev-main": "1.x-dev"
+        }
+    },
+    "scripts": {
+        "test": "kcode test",
+        "test-unit": "kcode test --testsuite=unit",
+        "test-conformance": "kcode test --testsuite=conformance",
+        "test-process": "kcode test --testsuite=process",
+        "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
+        "psalm": "kcode run psalm --no-cache",
+        "complexity": "kcode complexity src tools/complexity-baseline.json",
+        "mutation": "kcode run infection --threads=max --no-progress --show-mutations",
+        "security": [
+            "@composer validate --strict",
+            "@composer audit --locked",
+            "@composer audit --locked --working-dir=.kcode",
+            "kcode secret:scan",
+            "kcode secret:scan --self-test"
+        ],
+        "sbom": "kcode sbom sbom.cdx.json",
+        "cs-check": "kcode cs:fix --check",
+        "cs-fix": "kcode cs:fix",
+        "check": [
+            "@cs-check",
+            "@phpstan",
+            "@psalm",
+            "@complexity",
+            "@test",
+            "@mutation"
+        ]
+    },
+    "scripts-descriptions": {
+        "test": "All suites (unit, conformance, process)",
+        "phpstan": "PHPStan at level max",
+        "psalm": "Psalm at errorLevel 1",
+        "complexity": "Spec §13 budgets: cyclomatic, nesting, parameters",
+        "mutation": "Infection, MSI and covered MSI >= 80",
+        "security": "composer audit of the runtime and the toolchain, and a secret scan",
+        "sbom": "CycloneDX 1.5 SBOM from composer.lock",
+        "check": "Every gate CI runs, in order"
+    }
+}

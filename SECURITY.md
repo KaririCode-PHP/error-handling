@@ -1,0 +1,50 @@
+# Security Policy
+
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| 1.x | yes |
+
+## Reporting a vulnerability
+
+Report it privately through GitHub's
+[security advisories](https://github.com/KaririCode-PHP/error-handling/security/advisories/new),
+or by e-mail to walmir.silva@kariricode.org. Please do not open a public
+issue.
+
+## Threat model
+
+The net runs when something already failed, and decides what the caller
+reads and what the log keeps. It defends three things:
+
+| Threat | Defence |
+|---|---|
+| The caller reads internals: a message with a path, a query or a secret, a stack trace (CWE-209) | the net writes nothing itself; the respond closure gets `Incident::$failure`, whose message is generic for a fault of the server (kariricode/exception, Specification ADR-001 decision 3); the Throwable goes to the reporter only |
+| A failure is lost: a reporter or a responder throws, memory runs out | the reporter's failure and the incident go to the PHP error log under one correlation ID; the responder's failure is reported; 32 KiB reserved at `install()` are freed first at shutdown (ADR-002) |
+| A value forges a log line or a header (CWE-117) | a correlation ID that is not `[A-Za-z0-9._-]{1,128}` is replaced; `ErrorLogReporter` escapes control characters in messages and file names |
+| A script that died looks successful to a supervisor | the installed handler exits with 255 after an uncaught Throwable (ADR-003) |
+
+Out of scope, by design:
+
+- The display settings: PHP prints a fatal error before any shutdown
+  function runs, so production keeps `display_errors` off (Spec §23.9).
+- Redaction of what the logger stores: the logger's processors redact it
+  (Spec §23.7); the Throwable reaches `LoggerReporter` as written.
+- What the respond closure writes: the application writes it, and keeps
+  to the failure's message and the correlation ID.
+
+## ASVS 5.0 requirement map
+
+The target is level 1; the rows above it are listed because the package
+exists for them. ASVS verifies applications, so each row names what the
+package does and what stays with the application. The requirement texts
+are summarized here; the authoritative wording is in
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), chapter V16.
+
+| Requirement | Level | What the package does | Left to the application | Evidence |
+|---|---|---|---|---|
+| V16.3.4 unexpected errors are logged | 2 | every uncaught Throwable, fatal error and deprecation reaches the reporter, once | give a reporter that reaches the log | `ErrorHandlerTest::anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255`, `aFatalErrorIsReportedAndAnsweredAtShutdown`; `InstalledNetTest` |
+| V16.4.1 log injection | 2 | correlation IDs restricted to `[A-Za-z0-9._-]{1,128}`; control characters escaped by `ErrorLogReporter` | a PSR-3 logger that encodes its fields | `IncidentTest::anUnsafeOrMissingIdIsReplacedByANewOne`, `ErrorLogReporterTest::aControlCharacterCannotForgeALine` |
+| V16.5.1 generic message to the consumer | 2 | the respond closure gets the failure's text, generic for a fault of the server, never the Throwable's message | write only `$incident->failure->message` and the correlation ID | `IncidentTest::theIncidentKeepsTheThrowableWhatBecameOfItAndItsClassification`, `InstalledNetTest::anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255` |
+| V16.5.4 a last-resort handler | 3 | `install()` takes every unhandled Throwable and fatal error and keeps its details for the log; a worker loop calls `handle()` and goes on | install it before anything else runs | `InstalledNetTest` |
