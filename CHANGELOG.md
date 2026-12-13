@@ -6,6 +6,30 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-12
+
+### Added
+
+- `ErrorHandler` implements kariricode/contract's
+  `ErrorHandling\ErrorHandler` and `Incident` its `ErrorHandling\Incident`,
+  without a change of signature: a component that may not require this
+  package installs the net and reports through the port. kariricode/runtime
+  4.1.0 takes it that way, through `Runtime::useErrorHandler()` or a
+  container (ADR-006).
+- ADR-006; SPEC-001 §1, §2, §3 and §9; the README's port example and limit;
+  the supply chain section of SECURITY.md.
+
+### Changed
+
+- Requires kariricode/contract `^2.15`, which kariricode/exception already
+  brought; `composer.lock` resolves it at 2.15.0.
+- The compatibility promise covers the two interfaces of the port (ADR-005,
+  ADR-006).
+- Docblocks and documents cite Specification 4.6, which 1.0.0 declared
+  already, in place of V4.3.3; the sections cited are the same.
+- QD-V460-COMPLIANCE measured again, on the CI run of pull request #3; the
+  dependency review passes now that the dependency graph is enabled.
+
 ## [1.0.0] — 2026-12-12
 
 ### Added

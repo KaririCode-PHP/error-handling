@@ -15,7 +15,7 @@ use Throwable;
  * the handler's logic runs in a test without touching the test runner's
  * own handlers (ADR-003).
  *
- * ARFA 1.3: a port at the process boundary. Spec V4.3.3: a capability
+ * ARFA 1.3: a port at the process boundary. Spec 4.6: a capability
  * interface, named without a suffix (§16.3).
  *
  * Preconditions: pushErrorHandler() and pushExceptionHandler() stack a

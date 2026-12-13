@@ -301,7 +301,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = glob(self::ROOT . '/docs/adr/ADR-[0-9][0-9][0-9]-*.md') ?: [];
-        self::assertCount(5, $adrs);
+        self::assertCount(6, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -312,15 +312,15 @@ final class SpecConformanceTest extends TestCase
     }
 
     #[Test]
-    public function theRuntimeDependsOnPhpTheExceptionPackageAndPsr3(): void
+    public function theRuntimeDependsOnPhpTheContractTheExceptionPackageAndPsr3(): void
     {
         /** @var array{require: array<string, string>, extra: array{kariricode: array{arfa: array{version: string, level: int}, asvs: array{version: string, level: int}, spec: string}}} $composer */
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/exception' => '^2.1', 'psr/log' => '^3.0'],
+            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^2.1', 'psr/log' => '^3.0'],
             $composer['require'],
-            'Spec §31: the classification of kariricode/exception 2.1 (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
+            'Spec §31: the error-handling port of kariricode/contract 2.15 (ADR-006), the classification of kariricode/exception 2.1 (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
         );
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-004)');
         self::assertSame(['version' => '1.3', 'level' => 1], $composer['extra']['kariricode']['arfa'], '§29.3 G4');
@@ -329,23 +329,24 @@ final class SpecConformanceTest extends TestCase
     }
 
     #[Test]
-    public function importsStayWithinThePackageTheExceptionPackageAndPsr3(): void
+    public function importsStayWithinThePackageTheContractsPortTheExceptionPackageAndPsr3(): void
     {
         $found = [];
 
         foreach (self::files() as $relative => $file) {
-            preg_match_all('/^use ((?:KaririCode|Psr)\\\\[A-Za-z]+)\\\\/m', (string) file_get_contents($file), $imports);
+            preg_match_all('/^use ((?:KaririCode|Psr)\\\\[A-Za-z]+)\\\\([A-Za-z]+)/m', (string) file_get_contents($file), $imports, PREG_SET_ORDER);
 
-            foreach ($imports[1] as $namespace) {
+            foreach ($imports as [, $namespace, $next]) {
                 $psr3 = $namespace === 'Psr\Log' && $relative === 'Reporter/LoggerReporter.php';
+                $port = $namespace === 'KaririCode\Contract' && $next === 'ErrorHandling' && in_array($relative, ['ErrorHandler.php', 'Incident.php'], true);
 
-                if (!$psr3 && !in_array($namespace, ['KaririCode\ErrorHandling', 'KaririCode\Exception'], true)) {
-                    $found[] = $relative . ': ' . $namespace;
+                if (!$psr3 && !$port && !in_array($namespace, ['KaririCode\ErrorHandling', 'KaririCode\Exception'], true)) {
+                    $found[] = $relative . ': ' . $namespace . '\\' . $next;
                 }
             }
         }
 
-        self::assertSame([], $found, 'the net knows no protocol (Specification ADR-001, decision 6); only LoggerReporter speaks PSR-3');
+        self::assertSame([], $found, 'the net knows no protocol (Specification ADR-001, decision 6); only LoggerReporter speaks PSR-3, and only ErrorHandler and Incident name the contract\'s port (ADR-006)');
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling;
 
+use KaririCode\Contract\ErrorHandling\Incident as IncidentContract;
 use KaririCode\Exception\Failure;
 use Throwable;
 
@@ -15,7 +16,7 @@ use Throwable;
  * (ADR-002).
  *
  * ARFA 1.3: §12.3, the caller reads the failure's text, never the
- * Throwable's message or trace. Spec V4.3.3: final, immutable, built by a
+ * Throwable's message or trace. Spec 4.6: final, immutable, built by a
  * named constructor.
  *
  * Preconditions: a correlation ID that is not 1 to 128 letters, digits,
@@ -34,14 +35,18 @@ use Throwable;
  *     $incident->failure->message; // the text the caller may read
  *     $incident->correlationId;    // $traceId, or a new ID if it was unsafe
  *
- * References: ADR-002; KaririCode Specification ADR-001 (decision 3); Spec
- * V4.3.3 §23.6 (a generic message and a correlation ID); MITRE CWE-117.
+ * It implements kariricode/contract's ErrorHandling\Incident, what an edge
+ * that knows only the port reads: the correlation ID (ADR-006).
+ *
+ * References: ADR-002, ADR-006; KaririCode Specification ADR-001 (decision
+ * 3); Spec 4.6 §23.6 (a generic message and a correlation ID); MITRE
+ * CWE-117.
  *
  * @see https://cwe.mitre.org/data/definitions/117.html
  *
  * @api
  */
-final readonly class Incident
+final readonly class Incident implements IncidentContract
 {
     private const string SAFE_ID = '/\A[A-Za-z0-9._-]{1,128}\z/';
 

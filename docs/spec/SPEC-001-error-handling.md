@@ -1,6 +1,6 @@
 # SPEC-001 — kariricode/error-handling
 
-**Version:** 1.0.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Version:** 1.1.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
 **Date:** 2026-12-12
 
 ## 1. Scope
@@ -13,15 +13,16 @@ closure the application gives, whatever protocol the process serves. It
 encodes no protocol: kariricode/http, grpc, graphql, websocket, sse and
 console encode the failures that reach their edges (ADR-001).
 
-Dependencies: `kariricode/exception` ^2.1 (`Failure`, `Category`) and
+Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
+ADR-006), `kariricode/exception` ^2.1 (`Failure`, `Category`) and
 `psr/log` ^3.0, imported only by `Reporter\LoggerReporter`.
 
 ## 2. Types
 
 | Type | Kind | Role |
 |---|---|---|
-| `ErrorHandler` | final class | installs the handlers; `handle()`, `report()` (ADR-001, ADR-002) |
-| `Incident` | final readonly | a Throwable, its `Failure`, its `Disposition`, a correlation ID (ADR-002) |
+| `ErrorHandler` | final class | installs the handlers; `handle()`, `report()`; implements the contract's `ErrorHandling\ErrorHandler` (ADR-001, ADR-002, ADR-006) |
+| `Incident` | final readonly | a Throwable, its `Failure`, its `Disposition`, a correlation ID; implements the contract's `ErrorHandling\Incident` (ADR-002, ADR-006) |
 | `Disposition` | enum, string-backed | `uncaught`, `fatal`, `answered`, `deprecated` |
 | `Contract\Reporter` | interface | where incidents go |
 | `Contract\Process` | interface | PHP's process-wide error state (ADR-003) |
@@ -50,6 +51,12 @@ does nothing until the next `install()`.
 does not end the process: a worker loop calls it. `report(Throwable)`
 reports a failure an edge answered, as `answered`, without answering it.
 Both return the `Incident`.
+
+`ErrorHandler` implements kariricode/contract's `ErrorHandling\ErrorHandler`
+(`install()`, `report()`) and `Incident` its `ErrorHandling\Incident`
+(`correlationId`), so a component that may not require this package, such
+as kariricode/runtime 4.1, installs the net and reports through it
+(ADR-006). `handle()` and `uninstall()` stay outside the port.
 
 ## 4. Reporting once
 
@@ -108,7 +115,9 @@ error log is dropped.
 ## 9. References
 
 - KaririCode Specification ADR-001, decisions 3 and 6.
-- KaririCode Spec V4.3.3 §13, §23.6, §23.7, §23.9, §32.3.
+- KaririCode Specification 4.6 §13, §23.6, §23.7, §23.9, §32.3.
 - ARFA 1.3 Definition 4.3.1, §7.2, §12.3.
+- kariricode/contract ADR-012 and SPEC-001 §8.9 (the error-handling
+  port); kariricode/runtime ADR-009 (the error handler).
 - PSR-3; OWASP ASVS 5.0 V16; MITRE CWE-117 and CWE-209.
-- ADR-001 to ADR-005.
+- ADR-001 to ADR-006.

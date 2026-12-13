@@ -10,7 +10,7 @@ namespace KaririCode\ErrorHandling;
  * reporter takes the urgency of its record from it (ADR-002).
  *
  * ARFA 1.3: the path by which a failure reached the default handler of
- * Definition 4.3.1. Spec V4.3.3: a string-backed enum; the values are what
+ * Definition 4.3.1. Spec 4.6: a string-backed enum; the values are what
  * a log record carries.
  *
  * Preconditions: none.

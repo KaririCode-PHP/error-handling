@@ -29,6 +29,7 @@
     },
     "require": {
         "php": "^8.4",
+        "kariricode/contract": "^2.15",
         "kariricode/exception": "^2.1",
         "psr/log": "^3.0"
     },

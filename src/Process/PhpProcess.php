@@ -11,7 +11,7 @@ use KaririCode\ErrorHandling\Contract\Process;
  * The PHP process itself: each method is one call to PHP's error-handling
  * functions, and no other class of the package calls them (ADR-003).
  *
- * ARFA 1.3: the adapter of the Process port. Spec V4.3.3: final, without
+ * ARFA 1.3: the adapter of the Process port. Spec 4.6: final, without
  * state.
  *
  * Preconditions: none; under a web SAPI, what it installs lasts for the

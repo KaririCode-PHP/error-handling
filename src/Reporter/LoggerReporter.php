@@ -20,7 +20,7 @@ use Psr\Log\LogLevel;
  * asks, with the class, the disposition, the category and the correlation
  * ID (ADR-002).
  *
- * ARFA 1.3: the telemetry side of §12.3. Spec V4.3.3: final, immutable.
+ * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
  * Preconditions: the logger redacts what must not be stored (Spec §23.7);
  * the Throwable reaches it with its message as written.

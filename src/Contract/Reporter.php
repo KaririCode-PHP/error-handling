@@ -12,7 +12,7 @@ use KaririCode\ErrorHandling\Incident;
  * failure go to the PHP error log instead (ADR-002).
  *
  * ARFA 1.3: the telemetry side of §12.3, where the full diagnostics go.
- * Spec V4.3.3: a capability interface, named without a suffix (§16.3).
+ * Spec 4.6: a capability interface, named without a suffix (§16.3).
  *
  * Preconditions: report() can run at shutdown, after a fatal error, with
  * little memory left: it records the incident and starts no other work.
@@ -33,7 +33,7 @@ use KaririCode\ErrorHandling\Incident;
  *         }
  *     }
  *
- * References: ADR-002; Spec V4.3.3 §23.6 and §23.7.
+ * References: ADR-002; Spec 4.6 §23.6 and §23.7.
  *
  * @see https://www.php-fig.org/psr/psr-3/
  *
