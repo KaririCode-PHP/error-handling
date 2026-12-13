@@ -29,7 +29,6 @@ decision 6).
 - [Correlation IDs](#correlation-ids)
 - [Edges and worker loops](#edges-and-worker-loops)
 - [Limits](#limits)
-- [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -41,8 +40,9 @@ decision 6).
 
 ## Requirements
 
-Requires PHP 8.4, `kariricode/exception` ^2.1 and `psr/log` ^3.0 (the
-interface; only `LoggerReporter` uses it).
+- PHP ^8.4
+- `kariricode/exception` ^2.1, for the classification of a failure
+- `psr/log` ^3.0, the interface only; `LoggerReporter` uses it
 
 ## Installation
 
@@ -51,6 +51,48 @@ composer require kariricode/error-handling
 ```
 
 ## Usage
+
+Install the net, and a PHP warning becomes an exception; a failure handed
+over is reported once and answered with the text a caller may read:
+
+```php
+use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\ErrorHandler;
+use KaririCode\ErrorHandling\Incident;
+
+$log = new ArrayObject();     // what a PSR-3 logger receives through LoggerReporter
+$answers = new ArrayObject(); // what the caller reads: stderr, an HTTP body
+$errors = new ErrorHandler(
+    reporter: new class ($log) implements Reporter {
+        public function __construct(private ArrayObject $log) {}
+
+        public function report(Incident $incident): void
+        {
+            $this->log[] = "{$incident->disposition->value}: {$incident->error->getMessage()}";
+        }
+    },
+    respond: static function (Incident $incident) use ($answers): void {
+        $answers[] = "{$incident->failure->message} Correlation ID: {$incident->correlationId}";
+    },
+    correlate: static fn(): string => 'req-42',
+);
+$errors->install();
+
+try {
+    file_get_contents('/nonexistent/settings.json');
+} catch (ErrorException $warning) {
+    assert($warning->getSeverity() === E_WARNING); // thrown where it happened
+}
+
+$errors->handle(new LogicException('Ledger 7 has no owner.')); // what a worker loop hands over
+
+assert($log->getArrayCopy() === ['uncaught: Ledger 7 has no owner.']);
+assert($answers->getArrayCopy() === ['The server could not complete the request. Correlation ID: req-42']);
+
+$errors->uninstall();
+```
+
+In a console script, report to a PSR-3 logger and answer on stderr:
 
 ```php
 // illustrative — the first lines of a console script
@@ -98,6 +140,10 @@ Once a handler has run, PHP ends the CLI with status 0; the net exits with
 script that died still looks failed to a shell, cron or CI (ADR-003).
 `install()` reserves 32 KiB that the shutdown check frees first, so a
 memory exhaustion leaves room to report it.
+
+The package declares no exception of its own. The only Throwable it
+creates is PHP's `ErrorException`, from a PHP error: code 0, the error's
+severity, message, file and line.
 
 `LoggerReporter` logs at the levels PSR-3 describes: critical for
 `uncaught` and `fatal`, error for `answered`, warning for `deprecated`,
@@ -214,12 +260,6 @@ while (($job = $queue->next()) !== null) {
 - Under PHP-FPM an uncaught Throwable ends the request; the exit status
   only matters to the CLI (ADR-003).
 
-## Errors
-
-The package declares no exception and claims no error codes. The only
-Throwable it creates is PHP's `ErrorException`, from a PHP error: code 0,
-the error's severity, message, file and line.
-
 ## Conformance
 
 This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and
@@ -239,30 +279,54 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 8 public types tagged `@api` are covered: within 1.x, a release does
-not remove or rename a type, a public method, a public property, a
+The 8 public types are tagged `@api` and covered: within 1.x, a release
+does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
-breaks a caller (KaririCode Specification 4.6 §32.3). The text of a
-record written by `ErrorLogReporter` or `LoggerReporter`, and performance,
-are not part of the promise.
+breaks a caller (KaririCode Specification 4.6 §32.3). No type is
+`@experimental` or `@internal`. The promise also covers the values of
+`Disposition`, the PSR-3 level `LoggerReporter` gives each one and exit
+status 255. It does not cover the wording of the records `ErrorLogReporter`
+and `LoggerReporter` write, the generic texts, which kariricode/exception
+owns, or performance. [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md)
+sets the promise.
 
 ## Development
 
-The toolchain comes from KaririCode Devkit (ADR-004): `devkit.php` pins
-PHPUnit, PHPStan, Psalm, PHP-CS-Fixer and Infection, kcode installs them
-into `.kcode/`, and they run the configs committed here. Install kcode
-once, then:
+The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
+(`kcode`, ADR-004): `devkit.php` pins them, `devkit.lock` locks what they
+install, and they run the configs committed at the root. Install kcode
+1.8.0 once, on PHP 8.4, then:
 
 ```bash
 composer install
 kcode init          # installs the pinned tools into .kcode/
-composer check      # style, PHPStan max, Psalm 1, complexity, tests, mutation
-composer security   # composer audit of runtime and toolchain, secret scan
-composer sbom       # CycloneDX 1.5 SBOM
+composer check      # every gate CI runs, in order
 ```
 
-`composer test-process` runs the scenarios that need a PHP process of
-their own: an uncaught Throwable, a warning, a memory exhaustion (ADR-003).
+| Composer script | Runs | Checks |
+|---|---|---|
+| `cs-check`, `cs-fix` | `kcode cs:fix --check`, `kcode cs:fix` | PER Coding Style 3.0 |
+| `phpstan` | `kcode run phpstan analyse` | PHPStan at level max, no baseline |
+| `psalm` | `kcode run psalm` | Psalm at error level 1, no baseline |
+| `complexity` | `kcode complexity` | the budgets of Spec §13 |
+| `perf-audit` | `kcode perf:audit` | the loops of Spec §13.3 |
+| `test`, `test-unit`, `test-conformance`, `test-process` | `kcode test` | every suite, or one |
+| `mutation` | `kcode run infection` | MSI and covered MSI of at least 80% |
+| `check` | the scripts above, in CI order | every gate |
+| `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |
+| `sbom` | `kcode sbom` | a CycloneDX 1.5 SBOM |
+| `assure` | `kcode assure` | the gates of `check` and the dependency audit, as one decision |
+
+Other kcode commands that serve this repository:
+
+| Command | What it does |
+|---|---|
+| `kcode assure --plan` | prints the controls of the profile and runs nothing |
+| `kcode assure --profile=fast` | style, static analysis, complexity and the loop audit, while working |
+| `kcode spec:check` | checks `composer.json` and the root configs against the Specification |
+| `kcode docs:examples:run` | runs the PHP examples of this README and of `docs/` |
+| `kcode docs:verify`, `kcode docs:lint`, `kcode docs:references` | check the structure of the documentation, its Markdown, its local links and their anchors |
+| `kcode --help` | lists every command of the installed kcode |
 
 ## Documentation
 
@@ -273,13 +337,15 @@ their own: an uncaught Throwable, a warning, a memory exhaustion (ADR-003).
 | [ADR-002](docs/adr/ADR-002-report-once.md) | report once, with a correlation ID |
 | [ADR-003](docs/adr/ADR-003-the-process-seam.md) | the process seam, and exit status 255 |
 | [ADR-004](docs/adr/ADR-004-toolchain-through-kcode.md) | quality gates through kcode |
+| [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) | the compatibility promise |
 | [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting, threat model, ASVS map |
 
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
-please do not open a public issue.
+please do not open a public issue. The threat model of the net, what the
+caller reads and what the log keeps, is in the same file.
 
 ## Contributing
 
