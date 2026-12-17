@@ -116,7 +116,7 @@ final class ErrorHandler implements ErrorHandlerContract
     ) {
         $this->fallback = new ErrorLogReporter($process);
         $this->reporter = $reporter ?? $this->fallback;
-        /** @var WeakMap<Throwable, Incident> $incidents */
+        /** @var WeakMap<Throwable, Incident> $incidents PHP cannot write the type arguments of `new WeakMap()` (E-077) */
         $incidents = new WeakMap();
         $this->incidents = $incidents;
     }

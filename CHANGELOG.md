@@ -6,6 +6,23 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-17
+
+Conformance with KaririCode Specification 4.8.1 (ADR-008). No behaviour
+changes.
+
+### Added
+
+- `ExceptionShapeTest` and `TestNamesTest` in the conformance suite.
+
+### Changed
+
+- `composer.json` declares Specification 4.8.1, and CI runs KaririCode
+  Devkit 1.9.0 from its release PHAR, checked by SHA-256.
+- The two inline `@var` tags name the tool limitation they work around
+  (E-077).
+- One test takes a name that reads as a statement (§19.8).
+
 ## [2.0.0] — 2026-12-16
 
 The folders of `src/` follow the project structure of the KaririCode

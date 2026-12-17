@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 The process-level net: uncaught exceptions, PHP errors and fatal errors, each reported once with a correlation ID.
 
@@ -355,14 +356,14 @@ the net itself, with `$container->get(ErrorHandler::class)->install()`.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
 ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record,
 measured on the CI run of the revision, is
-[QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md).
+[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | none |
@@ -375,7 +376,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 The 9 public types are tagged `@api` and covered: within 2.x, a release
 does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
-breaks a caller (KaririCode Specification 4.6 §32.3). No type is
+breaks a caller (KaririCode Specification 4.8.1 §32.3). No type is
 `@experimental` or `@internal`. The promise also covers the values of
 `Disposition`, the PSR-3 level `LoggerReporter` gives each one, exit status
 255 and the contract's interfaces that `ErrorHandler` and `Incident`
@@ -389,7 +390,7 @@ kariricode/exception owns, or performance.
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`, ADR-004): `devkit.php` pins them, `devkit.lock` locks what they
 install, and they run the configs committed at the root. Install kcode
-1.8.0 once, on PHP 8.4, then:
+1.9.0 once, on PHP 8.4, then:
 
 ```bash
 composer install
@@ -434,7 +435,9 @@ Other kcode commands that serve this repository:
 | [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) | the compatibility promise |
 | [ADR-006](docs/adr/ADR-006-the-contract-port.md) | the contract's error-handling port |
 | [ADR-007](docs/adr/ADR-007-the-service-provider.md) | the service provider |
-| [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates |
+| [ADR-008](docs/adr/ADR-008-specification-4-8-1.md) | Specification 4.8.1: the shape of failures, the inline overrides, no instruction lane |
+| [QD-V480](docs/quality/QD-V480-COMPLIANCE.md) | measured gates of 2.1.0 |
+| [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates of 2.0.0 |
 | [SECURITY](SECURITY.md) | reporting, threat model, ASVS map |
 
 ## Security
