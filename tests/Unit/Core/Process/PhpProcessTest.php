@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Tests\Unit\Process;
+namespace KaririCode\ErrorHandling\Tests\Unit\Core\Process;
 
-use KaririCode\ErrorHandling\Process\PhpProcess;
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
  * The methods that end or outlive the process, terminate() and
- * atShutdown(), run in tests/Process, in a PHP process of their own.
+ * atShutdown(), run in tests/Integration/Process, in a PHP process of their own.
  */
 #[CoversClass(PhpProcess::class)]
 final class PhpProcessTest extends TestCase

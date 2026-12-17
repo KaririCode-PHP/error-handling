@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Tests\Unit\Reporter;
+namespace KaririCode\ErrorHandling\Tests\Unit\Core\Reporter;
 
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
 use KaririCode\ErrorHandling\Disposition;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Process\PhpProcess;
-use KaririCode\ErrorHandling\Reporter\ErrorLogReporter;
 use KaririCode\ErrorHandling\Tests\Support\FakeProcess;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;

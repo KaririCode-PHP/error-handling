@@ -36,8 +36,8 @@ standard profile runs nine controls, eight of them required (style, static
 analysis, tests, mutation, complexity, performance, dependencies, secrets),
 and `security-scan` is optional.
 
-The suites are `unit`, `conformance` and `process`. The scenarios of
-`process` run in PHP processes of their own (ADR-003), so they add no
+The suites are `unit`, `integration` and `conformance`. The scenarios of
+`tests/Integration/Process` run in PHP processes of their own (ADR-003), so they add no
 coverage; `PhpProcess::terminate()` and `atShutdown()` run only there. The
 same 99 tests pass on PHP 8.5.13 with the lowest dependencies the
 constraints allow (the Tests job of the same run).

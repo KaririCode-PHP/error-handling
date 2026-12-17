@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Process;
+namespace KaririCode\ErrorHandling\Core\Process;
 
 use Closure;
 use KaririCode\ErrorHandling\Contract\Process;

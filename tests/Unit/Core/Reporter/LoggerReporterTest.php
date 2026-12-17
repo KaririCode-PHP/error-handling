@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Tests\Unit\Reporter;
+namespace KaririCode\ErrorHandling\Tests\Unit\Core\Reporter;
 
+use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\Disposition;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\Tests\Support\RecordingLogger;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;

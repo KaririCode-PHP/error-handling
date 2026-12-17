@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling\Tests\Conformance;
 
-use KaririCode\ErrorHandling\Process\PhpProcess;
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -203,7 +203,7 @@ final class SpecConformanceTest extends TestCase
         $found = [];
 
         foreach (self::files() as $relative => $file) {
-            if ($relative === 'Process/PhpProcess.php') {
+            if ($relative === 'Core/Process/PhpProcess.php') {
                 continue;
             }
 
@@ -338,7 +338,7 @@ final class SpecConformanceTest extends TestCase
 
             foreach ($imports as [, $namespace, $next]) {
                 $provider = $relative === 'Provider/ErrorHandlingServiceProvider.php';
-                $psr3 = $namespace === 'Psr\Log' && ($relative === 'Reporter/LoggerReporter.php' || $provider);
+                $psr3 = $namespace === 'Psr\Log' && ($relative === 'Core/Reporter/LoggerReporter.php' || $provider);
                 $port = $namespace === 'KaririCode\Contract' && $next === 'ErrorHandling' && ($provider || in_array($relative, ['ErrorHandler.php', 'Incident.php'], true));
                 $di = $namespace === 'KaririCode\Contract' && $next === 'DI' && $provider;
 

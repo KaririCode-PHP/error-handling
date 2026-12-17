@@ -6,12 +6,12 @@ namespace KaririCode\ErrorHandling\Tests\Unit\Provider;
 
 use ArrayObject;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
+use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Process\PhpProcess;
 use KaririCode\ErrorHandling\Provider\ErrorHandlingServiceProvider;
-use KaririCode\ErrorHandling\Reporter\ErrorLogReporter;
-use KaririCode\ErrorHandling\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\Tests\Support\ArrayContainer;
 use KaririCode\ErrorHandling\Tests\Support\RecordingLogger;
 use LogicException;
