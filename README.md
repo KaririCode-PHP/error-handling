@@ -218,7 +218,7 @@ let both read the same trace context:
 
 ```php
 // illustrative — the HTTP edge answers, the net reports
-use KaririCode\Http\Middleware\ProblemDetailsMiddleware;
+use KaririCode\Http\Core\Middleware\ProblemDetailsMiddleware;
 
 $errors = new ErrorHandler(reporter: $reporter, correlate: static fn(): ?string => $trace->traceId());
 
@@ -293,7 +293,7 @@ closures are the provider's:
 // illustrative — needs kariricode/framework, kariricode/runtime and kariricode/dependency-injection
 use KaririCode\ErrorHandling\Incident;
 use KaririCode\ErrorHandling\Provider\ErrorHandlingServiceProvider;
-use KaririCode\Framework\Application\Application;
+use KaririCode\Framework\Core\Application\Application;
 use KaririCode\Runtime\Provider\RuntimeServiceProvider;
 use KaririCode\Runtime\Runtime;
 
