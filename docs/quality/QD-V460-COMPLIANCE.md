@@ -1,8 +1,8 @@
 # QD-V460-COMPLIANCE: kariricode/error-handling
 
 Quality record against KaririCode Specification 4.6.0 (§29.4), written from
-measured runs: the CI run of `main` at `b0536da3854d21e05214d44c8d3328de8b50a6fa`
-(2026-12-17), [run 49969089981](https://github.com/KaririCode-PHP/error-handling/actions/runs/49969089981), on PHP 8.4.28 with KaririCode Devkit
+measured runs: the CI run of `main` at `d9168ce06f5f5d05e802bb48f8b9f6e9136e449c`
+(2026-12-17), [run 49972974969](https://github.com/KaririCode-PHP/error-handling/actions/runs/49972974969), on PHP 8.4.28 with KaririCode Devkit
 1.8.0 (`kcode.phar`, SHA-256
 `ceb1ad0875cf3ddeea85d073d5339d8b768903a0b3b40a8b9b3ce059338d025d`) and the
 tools locked in `devkit.lock`. The component version is 2.0.0, released
@@ -20,7 +20,7 @@ from this revision.
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 49 methods within the §13 budgets of the Specification 4.6.0; 0 accepted breaches | pass |
-| Algorithmic cost | `composer perf-audit` | 0 findings outside the baseline | 9 file(s) in 15 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `composer perf-audit` | 0 findings outside the baseline | 9 file(s) in 18 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Unit tests | `composer test` | every suite passes; failOn* set | 102 tests, 242 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 98%, mutation code coverage 100%, 2 escaped | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
@@ -48,7 +48,7 @@ where no Throwable can leave the `catch` before it.
 ## Reproduction
 
 CI repeats every row above on each push to `main` and on each pull request
-([run 49969089981](https://github.com/KaririCode-PHP/error-handling/actions/runs/49969089981)).
+([run 49972974969](https://github.com/KaririCode-PHP/error-handling/actions/runs/49972974969)).
 
 ## Not automated
 
