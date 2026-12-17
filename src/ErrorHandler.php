@@ -9,8 +9,8 @@ use ErrorException;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
-use KaririCode\ErrorHandling\Process\PhpProcess;
-use KaririCode\ErrorHandling\Reporter\ErrorLogReporter;
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
 use Throwable;
 use WeakMap;
 
@@ -183,7 +183,7 @@ final class ErrorHandler implements ErrorHandlerContract
             return false;
         }
 
-        $error = new ErrorException($message, 0, $severity, $file, $line);
+        $error = new ErrorException(message: $message, code: 0, severity: $severity, filename: $file, line: $line);
 
         if (($severity & self::DEPRECATION) === 0) {
             throw $error;
@@ -203,7 +203,7 @@ final class ErrorHandler implements ErrorHandlerContract
             return;
         }
 
-        $this->answer($this->incidentOf(new ErrorException($last['message'], 0, $last['type'], $last['file'], $last['line']), Disposition::Fatal));
+        $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
     }
 
     private function deprecated(ErrorException $notice): void
@@ -227,7 +227,7 @@ final class ErrorHandler implements ErrorHandlerContract
             return $known;
         }
 
-        $incident = Incident::of($error, $disposition, $correlationId ?? $this->correlationId());
+        $incident = Incident::of(error: $error, disposition: $disposition, correlationId: $correlationId ?? $this->correlationId());
         $this->incidents[$error] = $incident;
         $this->deliver($incident);
 
@@ -248,7 +248,7 @@ final class ErrorHandler implements ErrorHandlerContract
         try {
             $this->reporter->report($incident);
         } catch (Throwable $failure) {
-            $this->fallBack($incident, Incident::of($failure, Disposition::Uncaught, $incident->correlationId));
+            $this->fallBack($incident, Incident::of(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId));
         } finally {
             $this->reporting = false;
         }
@@ -274,7 +274,7 @@ final class ErrorHandler implements ErrorHandlerContract
         try {
             ($this->respond)($incident);
         } catch (Throwable $failure) {
-            $this->incidentOf($failure, Disposition::Uncaught, $incident->correlationId);
+            $this->incidentOf(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId);
         }
     }
 

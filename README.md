@@ -99,9 +99,9 @@ In a console script, report to a PSR-3 logger and answer on stderr:
 
 ```php
 // illustrative — the first lines of a console script
+use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Reporter\LoggerReporter;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -372,7 +372,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 9 public types are tagged `@api` and covered: within 1.x, a release
+The 9 public types are tagged `@api` and covered: within 2.x, a release
 does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
 breaks a caller (KaririCode Specification 4.6 §32.3). No type is
@@ -404,7 +404,7 @@ composer check      # every gate CI runs, in order
 | `psalm` | `kcode run psalm` | Psalm at error level 1, no baseline |
 | `complexity` | `kcode complexity` | the budgets of Spec §13 |
 | `perf-audit` | `kcode perf:audit` | the loops of Spec §13.3 |
-| `test`, `test-unit`, `test-conformance`, `test-process` | `kcode test` | every suite, or one |
+| `test`, `test-unit`, `test-integration`, `test-conformance` | `kcode test` | every suite, or one |
 | `mutation` | `kcode run infection` | MSI and covered MSI of at least 80% |
 | `check` | the scripts above, in CI order | every gate |
 | `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |

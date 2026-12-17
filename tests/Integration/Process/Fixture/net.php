@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 // Runs one scenario in a PHP process of its own with the net installed:
 // stdout gets one JSON line per report, stderr the answer, and the exit
-// status is the process's own. tests/Process/InstalledNetTest reads all three.
+// status is the process's own. tests/Integration/Process/InstalledNetTest reads all three.
 
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
 
-require dirname(__DIR__, 3) . '/vendor/autoload.php';
+require dirname(__DIR__, 4) . '/vendor/autoload.php';
 
 $argv = $_SERVER['argv'] ?? [];
 $scenario = is_array($argv) && is_string($argv[1] ?? null) ? $argv[1] : '';

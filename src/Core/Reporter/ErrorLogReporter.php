@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Reporter;
+namespace KaririCode\ErrorHandling\Core\Reporter;
 
 use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Process\PhpProcess;
 use Throwable;
 
 /**

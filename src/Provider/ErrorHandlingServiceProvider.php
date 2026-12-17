@@ -9,9 +9,9 @@ use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
-use KaririCode\ErrorHandling\Reporter\LoggerReporter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -75,8 +75,8 @@ final readonly class ErrorHandlingServiceProvider implements ServiceProvider
     public function register(BindableContainer $container): void
     {
         $container->bind(
-            ErrorHandler::class,
-            fn(BindableContainer $container): ErrorHandler => new ErrorHandler(
+            abstract: ErrorHandler::class,
+            concrete: fn(BindableContainer $container): ErrorHandler => new ErrorHandler(
                 reporter: self::reporter($container),
                 respond: $this->respond,
                 correlate: $this->correlate,

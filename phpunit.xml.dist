@@ -21,14 +21,14 @@
         <testsuite name="unit">
             <directory>tests/Unit</directory>
         </testsuite>
+        <!-- tests/Integration/Process runs scripts in a PHP process of their
+             own: what an uncaught Throwable, a PHP error and a fatal error do
+             to a real process (ADR-003). -->
+        <testsuite name="integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
         <testsuite name="conformance">
             <directory>tests/Conformance</directory>
-        </testsuite>
-        <!-- Scripts run in a PHP process of their own: what an uncaught
-             Throwable, a PHP error and a fatal error do to a real process
-             (ADR-003). -->
-        <testsuite name="process">
-            <directory>tests/Process</directory>
         </testsuite>
     </testsuites>
     <source>

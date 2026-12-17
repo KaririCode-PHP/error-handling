@@ -69,7 +69,7 @@
         "test": "kcode test",
         "test-unit": "kcode test --testsuite=unit",
         "test-conformance": "kcode test --testsuite=conformance",
-        "test-process": "kcode test --testsuite=process",
+        "test-integration": "kcode test --testsuite=integration",
         "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
         "psalm": "kcode run psalm --no-cache --show-info=false",
         "complexity": "kcode complexity src tools/complexity-baseline.json",
@@ -97,7 +97,7 @@
         "assure": "kcode assure"
     },
     "scripts-descriptions": {
-        "test": "All suites (unit, conformance, process)",
+        "test": "All suites (unit, integration, conformance)",
         "phpstan": "PHPStan at level max",
         "psalm": "Psalm at errorLevel 1",
         "complexity": "Spec §13 budgets: cyclomatic, nesting, parameters",

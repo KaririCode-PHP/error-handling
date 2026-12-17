@@ -60,7 +60,7 @@ final readonly class Incident implements IncidentContract
     /** The incident of a Throwable, under the given correlation ID when it is safe, else under a new one. */
     public static function of(Throwable $error, Disposition $disposition, ?string $correlationId = null): self
     {
-        return new self(self::safeId($correlationId), $error, Failure::of($error), $disposition);
+        return new self(correlationId: self::safeId($correlationId), error: $error, failure: Failure::of($error), disposition: $disposition);
     }
 
     private static function safeId(?string $correlationId): string

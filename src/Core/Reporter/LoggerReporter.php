@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Reporter;
+namespace KaririCode\ErrorHandling\Core\Reporter;
 
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\Disposition;
@@ -48,7 +48,7 @@ final readonly class LoggerReporter implements Reporter
     #[\Override]
     public function report(Incident $incident): void
     {
-        $this->logger->log(self::levelOf($incident->disposition), '{class} ({disposition}), correlation ID {correlation_id}', [
+        $this->logger->log(level: self::levelOf($incident->disposition), message: '{class} ({disposition}), correlation ID {correlation_id}', context: [
             'exception' => $incident->error,
             'class' => $incident->error::class,
             'disposition' => $incident->disposition->value,

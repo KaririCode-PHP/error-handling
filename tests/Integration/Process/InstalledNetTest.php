@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\ErrorHandling\Tests\Process;
+namespace KaririCode\ErrorHandling\Tests\Integration\Process;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;

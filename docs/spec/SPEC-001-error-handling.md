@@ -16,7 +16,7 @@ console encode the failures that reach their edges (ADR-001).
 Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
 ADR-006, and the DI contracts of the provider, ADR-007),
 `kariricode/exception` ^2.1 (`Failure`, `Category`) and `psr/log` ^3.0,
-imported only by `Reporter\LoggerReporter` and the provider.
+imported only by `Core\Reporter\LoggerReporter` and the provider.
 
 ## 2. Types
 
@@ -27,9 +27,9 @@ imported only by `Reporter\LoggerReporter` and the provider.
 | `Disposition` | enum, string-backed | `uncaught`, `fatal`, `answered`, `deprecated` |
 | `Contract\Reporter` | interface | where incidents go |
 | `Contract\Process` | interface | PHP's process-wide error state (ADR-003) |
-| `Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
-| `Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
-| `Process\PhpProcess` | final readonly | the only class that calls PHP's error functions |
+| `Core\Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
+| `Core\Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
+| `Core\Process\PhpProcess` | final readonly | the only class that calls PHP's error functions |
 | `Provider\ErrorHandlingServiceProvider` | final readonly | binds the net in an application's container (ADR-007) |
 
 ## 3. The handlers
