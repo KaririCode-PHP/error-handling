@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/error-handling
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: a local run of the pull request at `0ec4da0739d128ad076fea67a4fedbbed89ebcf5`
-(2026-12-17), on PHP 8.4.28 with KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
+measured runs: the CI run of `main` at `aeff841b469972c4853ddfd18b98c027a7a5ada4`
+(2026-12-17), [run 50147369948](https://github.com/KaririCode-PHP/error-handling/actions/runs/50147369948), on PHP 8.4.29 with
+KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`; the CI run of `main` replaces it before
-the release.
+tools locked in `devkit.lock`. The component version is 2.1.0, released from this revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -51,7 +51,7 @@ where no Throwable can leave the `catch` before it.
 ## Reproduction
 
 CI repeats every row above on each push to `main` and on each pull request
-(the local run).
+([run 50147369948](https://github.com/KaririCode-PHP/error-handling/actions/runs/50147369948)).
 
 ## Not automated
 
