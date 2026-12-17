@@ -101,7 +101,7 @@ final readonly class ErrorHandlingServiceProvider implements ServiceProvider
             return null;
         }
 
-        /** @var LoggerInterface $logger the entry under PSR-3's name; another type fails in LoggerReporter's constructor */
+        /** @var LoggerInterface $logger the entry under PSR-3's name, which LoggerReporter's constructor checks; BindableContainer::get() returns mixed, as PSR-11's does, and neither PHPStan nor Psalm can tie an entry's type to its id (E-077) */
         $logger = $container->get(LoggerInterface::class);
 
         return new LoggerReporter($logger);
