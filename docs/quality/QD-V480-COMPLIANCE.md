@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/error-handling
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: the CI run of `main` at `aeff841b469972c4853ddfd18b98c027a7a5ada4`
-(2026-12-17), [run 50147369948](https://github.com/KaririCode-PHP/error-handling/actions/runs/50147369948), on PHP 8.4.29 with
+measured runs: the CI run of `main` at `579f14c26e6b05ec409dd61e3bf87195468ed89a`
+(2026-12-18), [run 50269878725](https://github.com/KaririCode-PHP/error-handling/actions/runs/50269878725), on PHP 8.4.29 with
 KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`. The component version is 2.1.0, released from this revision.
+tools locked in `devkit.lock`. The component version is 2.2.0, released from this revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -19,7 +19,7 @@ tools locked in `devkit.lock`. The component version is 2.1.0, released from thi
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 49 methods within the §13 budgets of the Specification 4.8.0; 0 accepted breaches | pass |
-| Algorithmic cost | `composer perf-audit` | 0 findings outside the baseline | 9 file(s) in 15 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `composer perf-audit` | 0 findings outside the baseline | 9 file(s) in 18 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Instruction counts | `composer perf-cachegrind` | required on the request path or with a stated performance number (§13.4) | not required: the handlers run only when PHP raises an error or an exception escapes, and no performance number is stated (ADR-008) | n/a |
 | Unit tests | `composer test` | every suite passes; failOn* set | 109 tests, 251 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 98%, mutation code coverage 100%, 2 escaped | pass |
@@ -51,7 +51,7 @@ where no Throwable can leave the `catch` before it.
 ## Reproduction
 
 CI repeats every row above on each push to `main` and on each pull request
-([run 50147369948](https://github.com/KaririCode-PHP/error-handling/actions/runs/50147369948)).
+([run 50269878725](https://github.com/KaririCode-PHP/error-handling/actions/runs/50269878725)).
 
 ## Not automated
 
