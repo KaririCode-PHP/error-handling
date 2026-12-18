@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-18
+
+### Added
+
+- `ErrorHandlingServiceProvider` is declared under `extra.kariricode.providers` of composer.json,
+  so kariricode/framework 6.1 boots it when the package is installed
+  (framework ADR-021); an application that builds it with its own
+  configuration passes that instance, which takes the place of the
+  declared class.
+
 ## [2.1.0] — 2026-12-17
 
 Conformance with KaririCode Specification 4.8.1 (ADR-008). No behaviour

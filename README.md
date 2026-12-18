@@ -329,6 +329,13 @@ ID. The provider installs nothing: booting the application leaves PHP's
 handlers, and PHPUnit's in a test, as they were. A console script installs
 the net itself, with `$container->get(ErrorHandler::class)->install()`.
 
+kariricode/framework 6.1 boots `ErrorHandlingServiceProvider` without being told: the
+package declares it under `extra.kariricode.providers` of its
+composer.json, and `PackageManifest` reads it from the installed
+packages. An application that needs another configuration passes its own
+instance to `PackageManifest::providers()`, which takes the place of the
+declared one.
+
 ## Limits
 
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
