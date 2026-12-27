@@ -406,6 +406,13 @@ final class ErrorHandlerTest extends TestCase
         /** @var \ArrayObject<string, ErrorHandler> $holder */
         $holder = new \ArrayObject();
         $this->reporter = new RecordingReporter(static function () use ($holder): void {
+            // Bound the stimulus even if the production reentrancy guard is removed.
+            static $nested = false;
+            if ($nested) {
+                return;
+            }
+            $nested = true;
+
             $inner = $holder['errors'] ?? null;
             self::assertInstanceOf(ErrorHandler::class, $inner);
             $inner->report(new RuntimeException('Reported from inside.'));
