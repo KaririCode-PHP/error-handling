@@ -1,5 +1,7 @@
 # Failure architecture refinement — Exception 3.x
 
+**Update 2026-12-28.** See the [measured experiment](../../tools/universal/README.md) and [consumer inventory](EXCEPTION-3-BASELINE.md) for superseding evidence. The original agenda below records the hypotheses.
+
 Status: proposed; not normative approval. 2026-12-28.
 
 ## Source evidence

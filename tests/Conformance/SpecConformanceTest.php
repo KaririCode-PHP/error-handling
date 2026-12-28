@@ -36,6 +36,8 @@ final class SpecConformanceTest extends TestCase
         'error_clear_last',
         'error_log',
         'ini_set',
+        'http_response_code',
+        'headers_sent',
     ];
 
     #[Test]
@@ -58,7 +60,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(9, self::types(), 'src/ holds the 9 types of SPEC-001 §2');
+        self::assertCount(10, self::types(), 'src/ holds the 10 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -187,14 +189,15 @@ final class SpecConformanceTest extends TestCase
         }
 
         foreach (self::files() as $relative => $file) {
-            preg_match_all('/\bnew\s+\\\\?(\w+(?:Exception|Error))\s*\(/', (string) file_get_contents($file), $creations);
+            // Without comments: the examples of the docblocks create PHP's own exceptions
+            preg_match_all('/\bnew\s+\\\\?(\w+(?:Exception|Error))\s*\(/', php_strip_whitespace($file), $creations);
 
             foreach ($creations[1] as $class) {
                 $thrown[] = $relative . ': ' . $class;
             }
         }
 
-        self::assertSame(['ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException'], $thrown);
+        self::assertSame(['ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException', 'Incident.php: ErrorException'], $thrown);
     }
 
     #[Test]
@@ -301,7 +304,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = glob(self::ROOT . '/docs/adr/ADR-[0-9][0-9][0-9]-*.md') ?: [];
-        self::assertCount(8, $adrs);
+        self::assertCount(9, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -318,14 +321,14 @@ final class SpecConformanceTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^2.1', 'psr/log' => '^3.0'],
+            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^3.0', 'psr/log' => '^3.0'],
             $composer['require'],
-            'Spec §31: the error-handling port of kariricode/contract 2.15 (ADR-006), the classification of kariricode/exception 2.1 (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
+            'Spec §31: the error-handling port of kariricode/contract 2.15 (ADR-006), the classification of kariricode/exception 3.x (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
         );
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-004)');
         self::assertSame(['version' => '1.3', 'level' => 1], $composer['extra']['kariricode']['arfa'], '§29.3 G4');
         self::assertSame(['version' => '5.0', 'level' => 1], $composer['extra']['kariricode']['asvs'], '§29.3 G4');
-        self::assertSame('4.8.1', $composer['extra']['kariricode']['spec'], 'E-044');
+        self::assertSame('4.11.0', $composer['extra']['kariricode']['spec'], 'E-044');
     }
 
     #[Test]
@@ -380,7 +383,7 @@ final class SpecConformanceTest extends TestCase
         foreach (array_keys(self::files()) as $relative) {
             $name = 'KaririCode\ErrorHandling\\' . str_replace('/', '\\', substr($relative, 0, -4));
 
-            if (class_exists($name) || interface_exists($name) || enum_exists($name)) {
+            if (class_exists($name) || interface_exists($name) || enum_exists($name) || trait_exists($name)) {
                 $types[] = new ReflectionClass($name);
             }
         }

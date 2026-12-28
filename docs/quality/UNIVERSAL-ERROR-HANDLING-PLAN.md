@@ -1,6 +1,6 @@
 # Universal error handling — integration and admission plan
 
-**Status:** Proposed; no tests executed or gates claimed.
+**Status:** Proposed. See [candidate evidence](../../tools/universal/README.md) and [UEH-13 inventory](EXCEPTION-3-BASELINE.md). Admission pending.
 
 ## Integration inventory
 

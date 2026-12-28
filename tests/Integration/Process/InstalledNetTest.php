@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling\Tests\Integration\Process;
 
+use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
  * What the net does to a real PHP process, which a test runner cannot show
  * in its own: the exit status after an uncaught Throwable, a fatal error
- * reported at shutdown, the 32 KiB reserve after a memory exhaustion
- * (ADR-001, ADR-003). Each scenario of Fixture/net.php runs in a process of
- * its own, with display_errors and log_errors off, as in production.
+ * reported at shutdown, the reserve after a memory exhaustion (ADR-001,
+ * ADR-003). Each scenario of Fixture/net.php runs in a process of its own,
+ * with display_errors and log_errors off, as in production.
  */
 #[CoversNothing]
 final class InstalledNetTest extends TestCase
@@ -21,6 +24,7 @@ final class InstalledNetTest extends TestCase
     private const string ANSWER = "The server could not complete the request. Correlation ID: req-42\n";
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255(): void
     {
         [$status, $reports, $answer] = self::scenario('uncaught');
@@ -31,6 +35,7 @@ final class InstalledNetTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aWarningIsThrownAndEndsTheProcessLikeAnyUncaughtThrowable(): void
     {
         [$status, $reports, $answer] = self::scenario('warning');
@@ -58,16 +63,70 @@ final class InstalledNetTest extends TestCase
         self::assertSame(0, $status);
     }
 
-    #[Test]
-    public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(): void
+    /**
+     * @return iterable<string, array{string, int}> the scenario and its memory limit in bytes
+     */
+    public static function memoryExhaustions(): iterable
     {
-        [$status, $reports, $answer] = self::scenario('memory');
+        yield 'blocks of 1 MiB, which happen to leave room' => ['memory-blocks', 16_777_216];
+        yield 'many small strings, which leave none' => ['memory-strings', 33_554_432];
+        yield 'so many objects that PHP must double its table for one more' => ['memory-objects', 40_894_464];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('memoryExhaustions')]
+    public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(string $scenario, int $limit): void
+    {
+        [$status, $reports, $answer] = self::scenario($scenario);
 
         self::assertCount(1, $reports);
         self::assertSame(['fatal', 'ErrorException', 'req-42'], [$reports[0][0], $reports[0][1], $reports[0][3]]);
-        self::assertStringStartsWith('Allowed memory size of 16777216 bytes exhausted', $reports[0][2]);
+        self::assertStringStartsWith("Allowed memory size of {$limit} bytes exhausted", $reports[0][2]);
         self::assertSame(self::ANSWER, $answer);
         self::assertSame(255, $status);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('memoryExhaustions')]
+    public function aMemoryExhaustionReachesAPsr3LoggerWithoutLoadingAClass(string $scenario): void
+    {
+        self::assertSame([255, [['critical', 'ErrorException', 'req-42']], self::ANSWER], self::scenario($scenario, 'logger'));
+    }
+
+    /**
+     * @return iterable<string, array{string, int}> how the reporter ends the process, and with which exit status
+     */
+    public static function reportersThatEndTheProcess(): iterable
+    {
+        yield 'a fatal error' => ['fatal', 255];
+        yield 'exit()' => ['exit', 3];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('reportersThatEndTheProcess')]
+    public function anIncidentWhoseReporterEndsTheProcessReachesThePhpErrorLog(string $reporter, int $expected): void
+    {
+        [$status, $reports, $errorLog] = self::scenario('uncaught', $reporter);
+
+        self::assertSame([$expected, []], [$status, $reports]);
+        self::assertStringContainsString('uncaught LogicException [INTERNAL] req-42: A detail only the log may see. in ', $errorLog);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aWorkerLoopGoesOnAfterAnExceptionThatCannotBeClassified(): void
+    {
+        [$status, $reports, $answer] = self::scenario('worker');
+
+        self::assertSame(
+            [['uncaught', BrokenClientText::class, 'The first job failed.', 'req-42'], ['uncaught', 'ErrorException'], ['uncaught', 'LogicException', 'The second job failed.', 'req-42']],
+            [$reports[0], array_slice($reports[1], 0, 2), $reports[2]],
+        );
+        self::assertSame(self::ANSWER . self::ANSWER, $answer);
+        self::assertSame(0, $status);
     }
 
     #[Test]
@@ -77,11 +136,11 @@ final class InstalledNetTest extends TestCase
     }
 
     /**
-     * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr
+     * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr with the PHP error log
      */
-    private static function scenario(string $scenario): array
+    private static function scenario(string $scenario, string $reporter = ''): array
     {
-        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario];
+        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_log=', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 

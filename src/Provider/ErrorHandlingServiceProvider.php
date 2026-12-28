@@ -48,9 +48,33 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     (new ErrorHandlingServiceProvider(correlate: $requestId))->register($container);
- *     (new RuntimeServiceProvider())->register($container);
- *     $container->get(Runtime::class)->run($kernel); // run() installs the net
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\ErrorHandling\Provider\ErrorHandlingServiceProvider;
+ *
+ * $container = new class implements BindableContainer {   // kariricode/dependency-injection does this
+ *     private array $entries = [];
+ *
+ *     public function get(string $id): mixed { return $this->entries[$id]($this); }
+ *     public function has(string $id): bool { return isset($this->entries[$id]); }
+ *     public function bind(
+ *         string $abstract,
+ *         callable|string|null $concrete,
+ *         bool $singleton = false,
+ *     ): void {
+ *         $this->entries[$abstract] = $concrete;
+ *     }
+ *     public function instance(string $abstract, mixed $value): void {}
+ * };
+ *
+ * $provider = new ErrorHandlingServiceProvider(correlate: static fn (): string => 'req-42');
+ * $provider->register($container);
+ *
+ * ini_set('error_log', '/dev/null');
+ * $net = $container->get(KaririCode\Contract\ErrorHandling\ErrorHandler::class);
+ *
+ * assert($net->report(new RuntimeException('Payment declined'))->correlationId === 'req-42');
+ * ```
  *
  * References: ADR-006, ADR-007; kariricode/contract's DI\ServiceProvider
  * (providers live with the components) and ErrorHandling\ErrorHandler;

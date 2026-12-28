@@ -19,12 +19,8 @@ Status: executable core scenarios added; cross-package scenarios pending impleme
 | S13 | Tenant isolation | no cross-tenant diagnostics or public data | Tenancy, Logging |
 | S14 | AI tool denied or budget exhausted | controlled outcome without unauthorized effect | MCP, AI Platform |
 
-S01 and S02 are implemented in tests/Unit/UniversalFailureScenarioTest.php using existing fixtures and ports. They have not been executed. S03–S14 are acceptance scenarios, not implemented tests in this commit.
+## Evidence on the Exception 3 candidate
 
-## Compatibility blocker
+S01–S02 passed in the unit suite. [The executable experiment](../../tools/universal/README.md) covers S03–S04 at the HTTP encoder, S05 at the exit policy and formatted text, S06 at the gRPC status object, S07 at the Fiber delivery boundary and S08 with a throwing reporter. Wire metadata, real Console dispatch, Framework boot and end-to-end worker integration remain open. S09–S14 have no implementation claim.
 
-Observed HTTP main requires Exception ^3.0, ErrorHandling main requires ^2.1, and PR #9 is the coordinated upgrade candidate. Framework main was previously observed requiring ^2.1. Do not fake a Composer resolution or alter lockfiles without the admitted DevKit. Complete the dependency upgrade and approved contract design before production cross-package wiring. Preserve existing APIs and PR #9.
-
-## Validation
-
-Run the repository's admitted checksum-pinned DevKit with composer test-unit, composer check and composer security; execute all mandatory admission gates on the exact candidate. No results claimed here.
+See [the migration inventory](EXCEPTION-3-BASELINE.md) for package constraints. Admission still requires the complete DevKit profile.

@@ -1,7 +1,7 @@
 # SPEC-002 — Universal error handling integration
 
 **Status:** Proposed, not admitted
-**Baseline:** Specification 4.8.1; ARFA 1.3 level 1; ASVS 5.0 level 1
+**Baseline:** Specification 4.11.0 (candidate 21e853c), Exception ^3.0; ARFA 1.3 level 1; ASVS 5.0 level 1
 
 The terms MUST and MUST NOT describe proposed acceptance requirements, not current implementation claims. Ecosystem Specification takes precedence.
 
@@ -23,6 +23,14 @@ The terms MUST and MUST NOT describe proposed acceptance requirements, not curre
 ## Scope and non-goals
 
 HTTP, Console, gRPC, GraphQL, WebSocket, SSE, Queue, Runtime and Framework integration. No new transport implementation, logging subsystem, retry engine, exception hierarchy or mandatory dependency on optional transports.
+
+## Operational invariants
+
+- UEH-13. All direct runtime and development consumers MUST target Exception 3.x. A later major requires its own admission. Every resolved graph MUST exclude earlier majors, including transitive packages. Packages with no use of Exception MUST NOT add a dependency to satisfy this rule.
+- For one handler H and object E, repeated report(H,E) returns the identical incident with its first disposition. The key is object identity. Equal text or equal correlation does not imply equal incidents. A separate diagnostic for a broken classifier is a separate event.
+- In the concurrent profile an operation owns H and never installs it. For overlapping operations A and B, suspending A inside its reporter MUST NOT divert B to fallback. A shared process net remains installed independently. The caller MUST consume the result or transfer ownership before reporting, never both report and hand off for another report.
+- The lifecycle of a response is open, committed, then closed. Only the owner may transition from open to committed. At or after commitment a failure may be reported but cannot produce a replacement response. Repeated handle() calls can invoke the responder repeatedly.
+- A rejected validation or quota result uses Failure::invalid or Failure::rateLimited with no synthetic Throwable. Production HTTP uses debug disabled. Public text and fields must be reviewed at their source, including violations and client-visible exception text.
 
 ## Contract design gate
 

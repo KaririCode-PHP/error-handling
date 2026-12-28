@@ -18,7 +18,9 @@ use Psr\Log\LogLevel;
  * logged and monitored"), warning for a deprecation ("use of deprecated
  * APIs"). The context carries the Throwable under `exception`, as PSR-3
  * asks, with the class, the disposition, the category and the correlation
- * ID (ADR-002).
+ * ID (ADR-002). The NUL byte in the name of an anonymous class is written as
+ * an escape: a logger that ends in the PHP error log would cut the record
+ * there.
  *
  * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
@@ -31,8 +33,24 @@ use Psr\Log\LogLevel;
  *
  * Example:
  *
- *     $errors = new ErrorHandler(reporter: new LoggerReporter($logger));
- *     // critical: "LogicException (uncaught), correlation ID 4bf92f3577b34da6a3ce929d0e0e4736"
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ * use Psr\Log\AbstractLogger;
+ *
+ * $logger = new class extends AbstractLogger {
+ *     public array $levels = [];
+ *
+ *     public function log($level, string|Stringable $message, array $context = []): void
+ *     {
+ *         $this->levels[] = $level;
+ *     }
+ * };
+ *
+ * (new ErrorHandler(new LoggerReporter($logger)))->report(new LogicException('Negative total'));
+ *
+ * assert($logger->levels === ['error']);   // a failure the edge answered
+ * ```
  *
  * References: ADR-002; PSR-3 §1.2 and §1.3 (placeholders, the `exception`
  * key) and the level descriptions of LoggerInterface.
@@ -43,14 +61,20 @@ use Psr\Log\LogLevel;
  */
 final readonly class LoggerReporter implements Reporter
 {
-    public function __construct(private LoggerInterface $logger) {}
+    use EscapesControlCharacters;
+
+    public function __construct(private LoggerInterface $logger)
+    {
+        // Loaded now: after a memory exhaustion there may be no room for it
+        class_exists(LogLevel::class);
+    }
 
     #[\Override]
     public function report(Incident $incident): void
     {
         $this->logger->log(level: self::levelOf($incident->disposition), message: '{class} ({disposition}), correlation ID {correlation_id}', context: [
             'exception' => $incident->error,
-            'class' => $incident->error::class,
+            'class' => self::escaped($incident->error::class),
             'disposition' => $incident->disposition->value,
             'category' => $incident->failure->category->value,
             'correlation_id' => $incident->correlationId,

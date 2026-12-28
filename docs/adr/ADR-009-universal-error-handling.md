@@ -10,19 +10,21 @@ Ecosystem Specification ADR-001 decisions 1–6 require classify once, encode pe
 ## Decision
 
 1. Preserve the process net and existing public API. Reuse Exception classification and Contract ports; do not introduce a second taxonomy.
-2. Investigate an additive, transport-neutral incident view exposing the existing classification and safe public message. Any shared contract change requires a separate approved ecosystem specification/Contract change before implementation.
-3. Edges own encoding, response lifecycle and delivery; Queue owns acknowledgement/retry policy. ErrorHandling owns incident reporting and correlation. No dependency on protocol packages.
-4. Prefer named, container-resolved adapters and existing configuration/context contracts over application closures. Retain existing closure compatibility.
-5. Separate process lifecycle from per-operation state. No request context captured by a singleton. Preserve PHP exit 255 for uncaught process failures and existing opt-in CLI mappings.
-6. Admission requires cross-package evidence, not merely local unit tests.
-
-## Alternatives
-
-Central protocol translator: rejected by ecosystem ADR-001. Independent edge classification/reporting: rejected because it permits drift. Replace existing interfaces in place: rejected for compatibility.
+2. Use the concrete Incident only at a composition root that already knows ErrorHandling. The Contract port guarantees correlation only. A portable edge MUST NOT assume an additional property. Defer an additive port until an independent adapter needs it.
+3. A process installs one net. A concurrent operation with a suspending reporter owns a separate, uninstalled handler. All boundaries of that operation share it. Release it when the operation ends. The process net remains the last resort. This is a proposed composition rule, not a change to the provider.
+4. Preserve reporting identity within a handler. The edge owns terminal output and response commitment. The queue owns retry and acknowledgement. Retain conventional CLI exits, opt-in sysexits and uncaught process status 255.
+5. Apply the [Exception baseline](../quality/EXCEPTION-3-BASELINE.md) to every consumer. Use the candidate from PR #9 for this experiment.
 
 ## Consequences
 
-No runtime change in this proposal. Inventory consumers before choosing additive ports or versioning. Reassess instruction lanes if successful requests acquire new work. Existing ADRs remain authoritative until approved amendments.
+A reporter suspending on one Fiber can divert an unrelated report to fallback on a shared handler. The [experiment](../../tools/universal/README.md) isolates delivery without changing the process hooks or adding a runtime dependency. It costs a handler per active operation that needs reporting. A shared downstream reporter must itself tolerate concurrency. If a supervisor re-reports an already answered failure via a different handler, object identity cannot prevent duplication. The supervisor must respect ownership.
+
+## Alternatives Considered
+
+- A global protocol switch duplicates the existing encoders and violates ecosystem ADR-001.
+- A single mutable current correlation cannot model overlapping operations. Fiber-local IDs alone do not isolate the delivery guard.
+- Replacing the WeakMap is unsupported by the measured collection result and could break incident identity.
+- Extending Contract now would couple the experiment to a cross-package API migration before the composition rule is tested.
 
 ## References
 

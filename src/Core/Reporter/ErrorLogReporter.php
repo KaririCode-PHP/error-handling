@@ -20,9 +20,12 @@ use Throwable;
  *
  * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
- * Preconditions: none. A control character in a message or a file name is
- * written as an escape (`\n`, `\r`, `\000`), so a message cannot add a line
- * that reads as another record (CWE-117).
+ * Preconditions: none. A control character, a line separator or a
+ * bidirectional control in a message, a class name or a file name is written
+ * as an escape (`\n`, `\000`, `\302\205`), so a message cannot add a line that
+ * reads as another record (CWE-117), and the NUL byte in the name of an
+ * anonymous class cannot end the record early. The paths in the stack trace
+ * are written as PHP gives them.
  *
  * Thread-safety: immutable.
  *
@@ -30,8 +33,22 @@ use Throwable;
  *
  * Example:
  *
- *     (new ErrorLogReporter())->report(Incident::of($error, Disposition::Uncaught));
- *     // uncaught PDOException [INTERNAL] 4bf92f35…: Connection refused in /app/src/Ledger.php:42
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
+ * use KaririCode\ErrorHandling\Disposition;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $log = tempnam(sys_get_temp_dir(), 'log');
+ * ini_set('error_log', $log);
+ * $incident = Incident::of(new RuntimeException('Connection refused'), Disposition::Uncaught);
+ *
+ * (new ErrorLogReporter())->report($incident);
+ *
+ * $record = (string) file_get_contents($log);
+ * assert(str_contains($record, 'uncaught RuntimeException [INTERNAL]'));
+ * assert(str_contains($record, 'Connection refused'));
+ * unlink($log);
+ * ```
  *
  * References: ADR-002; the PHP manual, error_log(); MITRE CWE-117.
  *
@@ -41,18 +58,20 @@ use Throwable;
  */
 final readonly class ErrorLogReporter implements Reporter
 {
+    use EscapesControlCharacters;
+
     public function __construct(private Process $process = new PhpProcess()) {}
 
     #[\Override]
     public function report(Incident $incident): void
     {
         $error = $incident->error;
-        $record = $incident->disposition->value . ' ' . $error::class . ' [' . $incident->failure->category->value . '] '
+        $record = $incident->disposition->value . ' ' . self::escaped($error::class) . ' [' . $incident->failure->category->value . '] '
             . $incident->correlationId . ': ' . self::origin($error)
             . "\nStack trace:\n" . $error->getTraceAsString();
 
         for ($cause = $error->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {
-            $record .= "\nCaused by " . $cause::class . ': ' . self::origin($cause);
+            $record .= "\nCaused by " . self::escaped($cause::class) . ': ' . self::origin($cause);
         }
 
         $this->process->log($record);
@@ -61,10 +80,5 @@ final readonly class ErrorLogReporter implements Reporter
     private static function origin(Throwable $error): string
     {
         return self::escaped($error->getMessage()) . ' in ' . self::escaped($error->getFile()) . ':' . $error->getLine();
-    }
-
-    private static function escaped(string $text): string
-    {
-        return addcslashes($text, "\0..\37\177");
     }
 }

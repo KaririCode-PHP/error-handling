@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling;
 
+use ErrorException;
 use KaririCode\Contract\ErrorHandling\Incident as IncidentContract;
 use KaririCode\Exception\Failure;
 use Throwable;
@@ -23,7 +24,9 @@ use Throwable;
  * dots, underscores or hyphens, the rule kariricode/observability applies
  * to a request ID, is replaced by 32 random hexadecimal digits: an ID that
  * comes from a request can then split neither a log line nor a header
- * (CWE-117).
+ * (CWE-117). When the clientMessage() of the Throwable throws, the failure is
+ * that of a fault of the server, with the generic text, and its cause is an
+ * ErrorException around what was thrown.
  *
  * Thread-safety: immutable.
  *
@@ -31,9 +34,18 @@ use Throwable;
  *
  * Example:
  *
- *     $incident = Incident::of($error, Disposition::Uncaught, $traceId);
- *     $incident->failure->message; // the text the caller may read
- *     $incident->correlationId;    // $traceId, or a new ID if it was unsafe
+ * ```php
+ * use KaririCode\ErrorHandling\Disposition;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $error = new RuntimeException('Connection refused');
+ *
+ * $incident = Incident::of($error, Disposition::Uncaught, 'req-42');
+ *
+ * assert($incident->correlationId === 'req-42' && $incident->error === $error);
+ * assert($incident->failure->message !== 'Connection refused');   // safe for the caller to read
+ * assert(Incident::of($error, Disposition::Uncaught, "bad\nid")->correlationId !== "bad\nid");
+ * ```
  *
  * It implements kariricode/contract's ErrorHandling\Incident, what an edge
  * that knows only the port reads: the correlation ID (ADR-006).
@@ -60,7 +72,17 @@ final readonly class Incident implements IncidentContract
     /** The incident of a Throwable, under the given correlation ID when it is safe, else under a new one. */
     public static function of(Throwable $error, Disposition $disposition, ?string $correlationId = null): self
     {
-        return new self(correlationId: self::safeId($correlationId), error: $error, failure: Failure::of($error), disposition: $disposition);
+        return new self(correlationId: self::safeId($correlationId), error: $error, failure: self::classified($error), disposition: $disposition);
+    }
+
+    private static function classified(Throwable $error): Failure
+    {
+        try {
+            return Failure::of($error);
+        } catch (Throwable $thrown) {
+            // Not of $thrown itself, which could show its own message: an ErrorException has the generic text
+            return Failure::of(new ErrorException(message: 'The clientMessage() of an exception, or another member that classifies it, threw.', previous: $thrown));
+        }
     }
 
     private static function safeId(?string $correlationId): string

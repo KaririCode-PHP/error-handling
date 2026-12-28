@@ -6,10 +6,14 @@ namespace KaririCode\ErrorHandling\Core\Process;
 
 use Closure;
 use KaririCode\ErrorHandling\Contract\Process;
+use Throwable;
 
 /**
  * The PHP process itself: each method is one call to PHP's error-handling
- * functions, and no other class of the package calls them (ADR-003).
+ * functions, and no other class of the package calls them (ADR-003). A
+ * handler that pushExceptionHandler() installs finds HTTP status 500 when the
+ * request has no other yet, the status PHP gives an uncaught Throwable that
+ * no handler takes.
  *
  * ARFA 1.3: the adapter of the Process port. Spec 4.6: final, without
  * state.
@@ -20,12 +24,22 @@ use KaririCode\ErrorHandling\Contract\Process;
  * Thread-safety: no state of its own; PHP keeps the hooks per process.
  *
  * Side effects: changes PHP's error and exception handler stacks and its
- * shutdown functions, writes to the PHP error log, and ends the process.
+ * shutdown functions, sets the status of a web request that ends on an
+ * uncaught Throwable, writes to the PHP error log, and ends the process.
  *
  * Example:
  *
- *     $process = new PhpProcess();
- *     $process->log('The ledger replica is behind.'); // to the `error_log` ini target
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+ *
+ * $log = tempnam(sys_get_temp_dir(), 'log');
+ * ini_set('error_log', $log);
+ *
+ * (new PhpProcess())->log('The ledger replica is behind.');
+ *
+ * assert(str_contains((string) file_get_contents($log), 'ledger replica'));
+ * unlink($log);
+ * ```
  *
  * References: ADR-003; the PHP manual, error handling functions.
  *
@@ -50,7 +64,14 @@ final readonly class PhpProcess implements Process
     #[\Override]
     public function pushExceptionHandler(Closure $handler): void
     {
-        set_exception_handler($handler);
+        set_exception_handler(static function (Throwable $error) use ($handler): void {
+            // As PHP does without a handler; 200 is the status nobody chose, and the CLI has none
+            if (http_response_code() === 200 && !headers_sent()) {
+                http_response_code(500);
+            }
+
+            $handler($error);
+        });
     }
 
     #[\Override]
