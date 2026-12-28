@@ -89,8 +89,9 @@ logger.
   one. [Correlation IDs](#correlation-ids)
 - **One report for each failure**, also when the same exception reaches the net by
   several ways. [Reporting once](#reporting-once)
-- **Exit status.** A script that dies ends with 255, so a shell, cron or CI sees the
-  failure. [What the net does](#what-the-net-does)
+- **Status.** A script that dies ends with exit status 255 and a failed web request
+  with HTTP status 500, so a shell, cron, a cache or a monitor sees the failure.
+  [What the net does](#what-the-net-does)
 - **Workers and edges.** One method for a loop that must go on, another for an edge
   that already answered. [Edges and worker loops](#edges-and-worker-loops)
 - **Install and uninstall.** The handlers can be removed, and the PHP process sits
@@ -437,7 +438,9 @@ declared one.
   runs no handler and leaves no incident.
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
   SAPI the closure must check `headers_sent()`: a status already sent
-  cannot change.
+  cannot change. What the script printed before stays in front of the answer,
+  also when it is still in an output buffer: empty the buffers with
+  `ob_end_clean()` first.
 - PHP prints a fatal error before any shutdown function runs: production
   needs `display_errors` off (Spec §23.9).
 - There is no mask of its own: every error that `error_reporting()` lets
@@ -445,6 +448,9 @@ declared one.
   legacy code still raises notices (ADR-001).
 - A deprecation is reported once for each place for the life of the
   handler; a long-running worker reports it once per process (ADR-002).
+- While a reporter runs, the net leaves PHP errors to PHP and sends other
+  incidents to the PHP error log. A reporter that suspends a Fiber keeps the net
+  in that state for the other Fibers (ADR-002).
 - After a memory exhaustion the reporter and the respond closure work in the
   64 KiB that `install()` reserved. A reporter that needs more exhausts the
   memory again, which is a fatal error that no fallback sees: the incident is
@@ -519,7 +525,7 @@ composer check      # every gate CI runs, in order
 | `test`, `test-unit`, `test-integration`, `test-conformance` | `kcode test` | every suite, or one |
 | `mutation` | `kcode run infection` | MSI and covered MSI of at least 80% |
 | `check` | the scripts above, in CI order | every gate |
-| `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |
+| `security` | `composer validate`, `composer audit` of both locks, `kcode secret:scan`, `kcode test --group=fail-closed` | the manifest, advisories, secrets and the fail-closed tests |
 | `sbom` | `kcode sbom` | a CycloneDX 1.5 SBOM |
 | `assure` | `kcode assure` | the gates of `check` and the dependency audit, as one decision |
 

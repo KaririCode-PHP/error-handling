@@ -93,6 +93,8 @@ console script, installs the net.
   sends the incident and that failure, under the same correlation ID, to
   `ErrorLogReporter`; a failure of the error log itself is dropped. An
   incident created while the reporter runs goes to the error log directly.
+  The guard is one for the process: a reporter that suspends a Fiber holds it
+  for the other Fibers too.
 - A reporter that ends the process, by a fatal error or by `exit`, never
   comes back from the guard. The shutdown check finds its incident there and
   sends it to `ErrorLogReporter`, after it reported and answered the fatal

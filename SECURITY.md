@@ -30,7 +30,7 @@ issue.
 ## Threat model
 
 The net runs when something already failed, and decides what the caller
-reads and what the log keeps. It defends three things:
+reads and what the log keeps. It defends four things:
 
 | Threat | Defence |
 |---|---|
@@ -54,14 +54,17 @@ The target is level 1; the rows above it are listed because the package
 exists for them. ASVS verifies applications, so each row names what the
 package does and what stays with the application. The requirement texts
 are summarized here; the authoritative wording is in
-[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), chapter V16.
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), chapters V2, V15
+and V16.
 
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
 | V16.3.4 unexpected errors are logged | 2 | every uncaught Throwable, fatal error and deprecation reaches the reporter, once, unless an endless recursion leaves PHP no room to call the net | give a reporter that reaches the log and fits in the 64 KiB reserved, or raise `memory_limit` at shutdown (README, *What the net does*) | `ErrorHandlerTest::anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255`, `aFatalErrorIsReportedAndAnsweredAtShutdown`, `anEdgeThatKnowsOnlyTheContractsPortReportsOnceAndQuotesTheCorrelationId`; `InstalledNetTest`, among them `aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered` |
 | V16.4.1 log injection | 2 | correlation IDs restricted to `[A-Za-z0-9._-]{1,128}`; `ErrorLogReporter` escapes control characters, line separators and bidirectional controls in messages, class names and file names | a PSR-3 logger that encodes its fields | `IncidentTest::anUnsafeOrMissingIdIsReplacedByANewOne`, `ErrorLogReporterTest::aControlCharacterCannotForgeALine`, `aCharacterOutsideAsciiCannotForgeOrReorderALine` |
 | V16.5.1 generic message to the consumer | 2 | the respond closure gets the failure's text, generic for a fault of the server, never the Throwable's message | write only `$incident->failure->message` and the correlation ID | `IncidentTest::theIncidentKeepsTheThrowableWhatBecameOfItAndItsClassification`, `InstalledNetTest::anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255` |
-| V16.5.4 a last-resort handler | 3 | `install()` takes every unhandled Throwable and fatal error and keeps its details for the log; a worker loop calls `handle()` and goes on | install it before anything else runs | `InstalledNetTest` |
+| V16.5.4 a last-resort handler | 3 | `install()` takes every unhandled Throwable and fatal error and keeps its details for the log; a worker loop calls `handle()` and goes on | install it before anything else runs | `InstalledNetTest`, `HttpStatusTest` |
+| V2.2.1 input is validated against an expected structure | 1 | a correlation ID from a request is kept only when it matches `[A-Za-z0-9._-]{1,128}`; anything else is replaced | validate the rest of the request | `IncidentTest::anUnsafeOrMissingIdIsReplacedByANewOne`, `ErrorHandlerTest::withoutAUsableIdTheIncidentGetsANewOne` |
+| V15.3.1 only the needed data is returned | 1 | the caller's text and the correlation ID are kept apart from the Throwable, which goes to the reporter | write only `$incident->failure->message` and the correlation ID | `InstalledNetTest::anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255` |
 
 ## Supply chain
 

@@ -18,6 +18,8 @@ follows [Semantic Versioning](https://semver.org/).
 - Allow kariricode/exception 3.x alongside the supported 2.x versions.
 - The tests of the security controls under a fault or hostile input are grouped as
   `fail-closed`, and `composer security` runs them.
+- Development only: CI runs KaririCode DevKit 1.14.2 with its own rule for cognitive
+  complexity (Specification 4.10.3, §13, E-099); the limits stay as they were.
 
 ### Fixed
 
@@ -45,15 +47,13 @@ follows [Semantic Versioning](https://semver.org/).
   byte, written as an escape. A logger that ends in the PHP error log lost the rest of
   the record there, the correlation ID included.
 
-- Adopt signed KaririCode DevKit 1.14.2 and its first-party cognitive complexity rule
-  (Specification 4.10.3, §13, E-099), replacing the abandoned dependency without
-  changing the remaining locked tools or existing quality thresholds. No runtime
-  changes.
-
 ### Documentation
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101).
+- *Limits* in the README names weaknesses that 2.2.1 has too: an endless recursion can
+  leave PHP no room to call the net, a reporter that suspends a Fiber holds the net for
+  the other Fibers, and what the script printed stays in front of the answer.
 
 ## [2.2.1] - 2026-12-20
 
