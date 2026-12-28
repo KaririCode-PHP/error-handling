@@ -30,9 +30,29 @@ use Throwable;
  *
  * Example:
  *
- *     $process = new PhpProcess();
- *     $process->pushErrorHandler(static fn(int $severity, string $message): bool => false);
- *     $process->popErrorHandler();
+ * ```php
+ * use KaririCode\ErrorHandling\Contract\Process;
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ *
+ * // Records the log instead of touching PHP's global state, as a test does.
+ * $process = new class implements Process {
+ *     public array $records = [];
+ *
+ *     public function pushErrorHandler(Closure $handler): void {}
+ *     public function popErrorHandler(): void {}
+ *     public function pushExceptionHandler(Closure $handler): void {}
+ *     public function popExceptionHandler(): void {}
+ *     public function atShutdown(Closure $callback): void {}
+ *     public function errorReporting(): int { return E_ALL; }
+ *     public function lastError(): ?array { return null; }
+ *     public function log(string $message): void { $this->records[] = $message; }
+ *     public function terminate(int $status): never { throw new RuntimeException("exit {$status}"); }
+ * };
+ *
+ * (new ErrorHandler(process: $process))->report(new RuntimeException('Payment declined'));
+ *
+ * assert(str_contains($process->records[0], 'Payment declined'));
+ * ```
  *
  * References: ADR-003; the PHP manual: set_error_handler(),
  * set_exception_handler(), register_shutdown_function(), error_get_last().

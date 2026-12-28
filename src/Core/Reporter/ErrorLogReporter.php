@@ -30,8 +30,22 @@ use Throwable;
  *
  * Example:
  *
- *     (new ErrorLogReporter())->report(Incident::of($error, Disposition::Uncaught));
- *     // uncaught PDOException [INTERNAL] 4bf92f35…: Connection refused in /app/src/Ledger.php:42
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
+ * use KaririCode\ErrorHandling\Disposition;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $log = tempnam(sys_get_temp_dir(), 'log');
+ * ini_set('error_log', $log);
+ * $incident = Incident::of(new RuntimeException('Connection refused'), Disposition::Uncaught);
+ *
+ * (new ErrorLogReporter())->report($incident);
+ *
+ * $record = (string) file_get_contents($log);
+ * assert(str_contains($record, 'uncaught RuntimeException [INTERNAL]'));
+ * assert(str_contains($record, 'Connection refused'));
+ * unlink($log);
+ * ```
  *
  * References: ADR-002; the PHP manual, error_log(); MITRE CWE-117.
  *

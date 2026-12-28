@@ -24,8 +24,17 @@ use KaririCode\ErrorHandling\Contract\Process;
  *
  * Example:
  *
- *     $process = new PhpProcess();
- *     $process->log('The ledger replica is behind.'); // to the `error_log` ini target
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+ *
+ * $log = tempnam(sys_get_temp_dir(), 'log');
+ * ini_set('error_log', $log);
+ *
+ * (new PhpProcess())->log('The ledger replica is behind.');
+ *
+ * assert(str_contains((string) file_get_contents($log), 'ledger replica'));
+ * unlink($log);
+ * ```
  *
  * References: ADR-003; the PHP manual, error handling functions.
  *

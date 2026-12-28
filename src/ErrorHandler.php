@@ -56,13 +56,31 @@ use WeakMap;
  *
  * Example:
  *
- *     $errors = new ErrorHandler(
- *         reporter: new LoggerReporter($logger),
- *         respond: static function (Incident $incident): void {
- *             fwrite(STDERR, "{$incident->failure->message} Correlation ID: {$incident->correlationId}\n");
- *         },
- *     );
- *     $errors->install();
+ * ```php
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $answer = '';
+ * $errors = new ErrorHandler(
+ *     respond: static function (Incident $incident) use (&$answer): void {
+ *         $answer = "{$incident->failure->message} Correlation ID: {$incident->correlationId}";
+ *     },
+ *     correlate: static fn (): string => 'req-42',
+ * );
+ * ini_set('error_log', '/dev/null');   // where the default reporter writes
+ *
+ * $errors->install();
+ * try {
+ *     trigger_error('Stock below zero', E_USER_WARNING);
+ * } catch (ErrorException $thrown) {   // an installed net throws PHP errors where they happen
+ * }
+ * $errors->handle(new RuntimeException('SQLSTATE: password rejected'));   // a worker loop's failure
+ * $errors->uninstall();
+ *
+ * assert(isset($thrown));
+ * assert(str_ends_with($answer, 'Correlation ID: req-42'));
+ * assert(!str_contains($answer, 'password'));   // the caller never reads the Throwable's message
+ * ```
  *
  * It implements kariricode/contract's ErrorHandling\ErrorHandler, the port
  * through which kariricode/runtime installs it and reports each failed

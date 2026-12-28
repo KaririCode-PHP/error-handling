@@ -31,8 +31,24 @@ use Psr\Log\LogLevel;
  *
  * Example:
  *
- *     $errors = new ErrorHandler(reporter: new LoggerReporter($logger));
- *     // critical: "LogicException (uncaught), correlation ID 4bf92f3577b34da6a3ce929d0e0e4736"
+ * ```php
+ * use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ * use Psr\Log\AbstractLogger;
+ *
+ * $logger = new class extends AbstractLogger {
+ *     public array $levels = [];
+ *
+ *     public function log($level, string|Stringable $message, array $context = []): void
+ *     {
+ *         $this->levels[] = $level;
+ *     }
+ * };
+ *
+ * (new ErrorHandler(new LoggerReporter($logger)))->report(new LogicException('Negative total'));
+ *
+ * assert($logger->levels === ['error']);   // a failure the edge answered
+ * ```
  *
  * References: ADR-002; PSR-3 §1.2 and §1.3 (placeholders, the `exception`
  * key) and the level descriptions of LoggerInterface.

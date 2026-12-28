@@ -23,15 +23,24 @@ use KaririCode\ErrorHandling\Incident;
  *
  * Example:
  *
- *     final class TrackerReporter implements Reporter
- *     {
- *         public function __construct(private Tracker $tracker) {}
+ * ```php
+ * use KaririCode\ErrorHandling\Contract\Reporter;
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ * use KaririCode\ErrorHandling\Incident;
  *
- *         public function report(Incident $incident): void
- *         {
- *             $this->tracker->capture($incident->error, $incident->correlationId);
- *         }
+ * $tracker = new class implements Reporter {
+ *     public array $captured = [];
+ *
+ *     public function report(Incident $incident): void
+ *     {
+ *         $this->captured[$incident->correlationId] = $incident->error->getMessage();
  *     }
+ * };
+ *
+ * $incident = (new ErrorHandler($tracker))->report(new RuntimeException('Payment declined'));
+ *
+ * assert($tracker->captured[$incident->correlationId] === 'Payment declined');
+ * ```
  *
  * References: ADR-002; Spec 4.6 §23.6 and §23.7.
  *

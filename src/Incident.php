@@ -31,9 +31,18 @@ use Throwable;
  *
  * Example:
  *
- *     $incident = Incident::of($error, Disposition::Uncaught, $traceId);
- *     $incident->failure->message; // the text the caller may read
- *     $incident->correlationId;    // $traceId, or a new ID if it was unsafe
+ * ```php
+ * use KaririCode\ErrorHandling\Disposition;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $error = new RuntimeException('Connection refused');
+ *
+ * $incident = Incident::of($error, Disposition::Uncaught, 'req-42');
+ *
+ * assert($incident->correlationId === 'req-42' && $incident->error === $error);
+ * assert($incident->failure->message !== 'Connection refused');   // safe for the caller to read
+ * assert(Incident::of($error, Disposition::Uncaught, "bad\nid")->correlationId !== "bad\nid");
+ * ```
  *
  * It implements kariricode/contract's ErrorHandling\Incident, what an edge
  * that knows only the port reads: the correlation ID (ADR-006).
