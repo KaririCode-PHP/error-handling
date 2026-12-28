@@ -210,8 +210,15 @@ goes to the reporter only (Spec §23.6).
 Once a handler has run, PHP ends the CLI with status 0; the net exits with
 255, the status PHP gives an uncaught Throwable without a handler, so a
 script that died still looks failed to a shell, cron or CI (ADR-003).
-`install()` reserves 32 KiB that the shutdown check frees first, so a
-memory exhaustion leaves room to report it.
+`install()` loads the classes a report takes and reserves 64 KiB and room
+for 32 objects, which the shutdown check frees first, so a memory exhaustion
+leaves room to report it. A reporter or a respond closure that needs more
+([Limits](#limits)) gets it when the limit is raised at shutdown:
+
+```php
+// illustrative — before install(); a value above the limit of your php.ini
+register_shutdown_function(ini_set(...), 'memory_limit', '256M');
+```
 
 The package declares no exception of its own. The only Throwable it
 creates is PHP's `ErrorException`, from a PHP error: code 0, the error's
@@ -424,9 +431,15 @@ declared one.
   legacy code still raises notices (ADR-001).
 - A deprecation is reported once for each place for the life of the
   handler; a long-running worker reports it once per process (ADR-002).
-- The reserve of 32 KiB covers a reporter that writes a line; a reporter
-  that needs more memory after an exhaustion fails, and the incident falls
-  back to the PHP error log (ADR-002).
+- After a memory exhaustion the reporter and the respond closure work in the
+  64 KiB that `install()` reserved. A reporter that needs more exhausts the
+  memory again, which is a fatal error that no fallback sees: the incident is
+  lost, nothing is answered, and the PHP error log holds PHP's own lines only.
+  A process that must not lose an incident raises the limit at shutdown, as
+  [What the net does](#what-the-net-does) shows.
+- An endless recursion often leaves PHP no room to call any shutdown function,
+  also with that line. The failure is then in the PHP error log only, as PHP
+  wrote it.
 - Under PHP-FPM an uncaught Throwable ends the request; the exit status
   only matters to the CLI (ADR-003).
 - The contract's port has `install()` and `report()` only: an edge that

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ErrorHandling\Tests\Integration\Process;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -12,9 +13,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * What the net does to a real PHP process, which a test runner cannot show
  * in its own: the exit status after an uncaught Throwable, a fatal error
- * reported at shutdown, the 32 KiB reserve after a memory exhaustion
- * (ADR-001, ADR-003). Each scenario of Fixture/net.php runs in a process of
- * its own, with display_errors and log_errors off, as in production.
+ * reported at shutdown, the reserve after a memory exhaustion (ADR-001,
+ * ADR-003). Each scenario of Fixture/net.php runs in a process of its own,
+ * with display_errors and log_errors off, as in production.
  */
 #[CoversNothing]
 final class InstalledNetTest extends TestCase
@@ -61,17 +62,36 @@ final class InstalledNetTest extends TestCase
         self::assertSame(0, $status);
     }
 
+    /**
+     * @return iterable<string, array{string, int}> the scenario and its memory limit in bytes
+     */
+    public static function memoryExhaustions(): iterable
+    {
+        yield 'blocks of 1 MiB, which happen to leave room' => ['memory-blocks', 16_777_216];
+        yield 'many small strings, which leave none' => ['memory-strings', 33_554_432];
+        yield 'so many objects that PHP must double its table for one more' => ['memory-objects', 40_894_464];
+    }
+
     #[Test]
     #[Group('fail-closed')]
-    public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(): void
+    #[DataProvider('memoryExhaustions')]
+    public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(string $scenario, int $limit): void
     {
-        [$status, $reports, $answer] = self::scenario('memory');
+        [$status, $reports, $answer] = self::scenario($scenario);
 
         self::assertCount(1, $reports);
         self::assertSame(['fatal', 'ErrorException', 'req-42'], [$reports[0][0], $reports[0][1], $reports[0][3]]);
-        self::assertStringStartsWith('Allowed memory size of 16777216 bytes exhausted', $reports[0][2]);
+        self::assertStringStartsWith("Allowed memory size of {$limit} bytes exhausted", $reports[0][2]);
         self::assertSame(self::ANSWER, $answer);
         self::assertSame(255, $status);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('memoryExhaustions')]
+    public function aMemoryExhaustionReachesAPsr3LoggerWithoutLoadingAClass(string $scenario): void
+    {
+        self::assertSame([255, [['critical', 'ErrorException', 'req-42']], self::ANSWER], self::scenario($scenario, 'logger'));
     }
 
     #[Test]
@@ -83,9 +103,9 @@ final class InstalledNetTest extends TestCase
     /**
      * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr
      */
-    private static function scenario(string $scenario): array
+    private static function scenario(string $scenario, string $reporter = ''): array
     {
-        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario];
+        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 

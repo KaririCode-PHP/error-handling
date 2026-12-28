@@ -11,6 +11,7 @@ use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
+use stdClass;
 use Throwable;
 use WeakMap;
 
@@ -29,9 +30,10 @@ use WeakMap;
  *   happened. A deprecation is reported once for each place that raises it,
  *   and the code goes on.
  * - A fatal error (E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR) is
- *   reported as Fatal at shutdown and answered. The 32 KiB that install()
- *   reserves are freed first, so a memory exhaustion leaves room to report
- *   it.
+ *   reported as Fatal at shutdown and answered. install() loads the classes
+ *   that takes and reserves 64 KiB and room for 32 objects, which are freed
+ *   first, so a memory exhaustion leaves room to report it; the limits in the
+ *   README say when that is not enough.
  * - report() is for an edge that answered a failure itself, and handle()
  *   for a worker loop that hands one over. Both report a Throwable once,
  *   however often it arrives, and return its incident (ADR-002).
@@ -101,7 +103,10 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private const int UNCAUGHT_EXIT_STATUS = 255;
 
-    private const int RESERVED_BYTES = 32768;
+    private const int RESERVED_BYTES = 65536;
+
+    /** Three for the incident; the others for what a logger creates to write it. */
+    private const int RESERVED_OBJECTS = 32;
 
     private readonly ErrorLogReporter $fallback;
 
@@ -119,7 +124,8 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private bool $reporting = false;
 
-    private string $reserved = '';
+    /** @var list<stdClass|string> */
+    private array $reserved = [];
 
     /**
      * @param Reporter|null $reporter where incidents go; the PHP error log when null
@@ -155,7 +161,7 @@ final class ErrorHandler implements ErrorHandlerContract
             $this->shutdownRegistered = true;
         }
 
-        $this->reserved = str_repeat("\0", self::RESERVED_BYTES);
+        $this->reserve();
         $this->installed = true;
     }
 
@@ -310,10 +316,26 @@ final class ErrorHandler implements ErrorHandlerContract
         return is_string($id) ? $id : null;
     }
 
+    /**
+     * After a memory exhaustion PHP may have no room to load a class, nor to
+     * create an object once its table of objects is full, which it can only
+     * double: an incident built now loads what the report takes, and the
+     * objects set aside give their places in that table to the new ones.
+     */
+    private function reserve(): void
+    {
+        Incident::of(new ErrorException(), Disposition::Fatal);
+        $this->reserved = [str_repeat("\0", self::RESERVED_BYTES)];
+
+        for ($place = 0; $place < self::RESERVED_OBJECTS; ++$place) {
+            $this->reserved[] = new stdClass();
+        }
+    }
+
     private function release(): void
     {
-        if ($this->reserved !== '') {
-            $this->reserved = '';
+        if ($this->reserved !== []) {
+            $this->reserved = [];
         }
     }
 }

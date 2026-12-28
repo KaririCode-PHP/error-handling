@@ -120,9 +120,9 @@ final class ErrorHandlerTest extends TestCase
         $this->process->shutDown();
         $shutDown = memory_get_usage(); // read before any assertion allocates
 
-        self::assertGreaterThanOrEqual(32768, $installed - $before);
-        self::assertGreaterThanOrEqual(32768, $installed - $uninstalled);
-        self::assertGreaterThanOrEqual(32768, $reinstalled - $shutDown, 'shutdown frees the reserve before anything else');
+        self::assertGreaterThanOrEqual(65536, $installed - $before);
+        self::assertGreaterThanOrEqual(65536, $installed - $uninstalled);
+        self::assertGreaterThanOrEqual(65536, $reinstalled - $shutDown, 'shutdown frees the reserve before anything else');
     }
 
     #[Test]

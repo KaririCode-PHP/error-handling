@@ -59,7 +59,11 @@ use Psr\Log\LogLevel;
  */
 final readonly class LoggerReporter implements Reporter
 {
-    public function __construct(private LoggerInterface $logger) {}
+    public function __construct(private LoggerInterface $logger)
+    {
+        // Loaded now: after a memory exhaustion there may be no room for it
+        class_exists(LogLevel::class);
+    }
 
     #[\Override]
     public function report(Incident $incident): void

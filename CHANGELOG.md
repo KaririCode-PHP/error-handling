@@ -14,6 +14,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A memory exhaustion is reported and answered also when many small values or many
+  objects filled the memory. The net often had no room left to load its own classes:
+  the script ended without an incident and without an answer, and the PHP error log
+  held only PHP's own line. `install()` now loads them and reserves 64 KiB, before
+  32 KiB, and room for 32 objects. A reporter that needs more room still has to raise
+  the limit at shutdown; the README shows the line, and names in *Limits* what can
+  still be lost.
 - `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
   The PHP error log used to cut it after the class name, without the message, the
   correlation ID and the trace.

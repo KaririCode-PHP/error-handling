@@ -35,10 +35,14 @@ imported only by `Core\Reporter\LoggerReporter` and the provider.
 ## 3. The handlers
 
 `install()` pushes an error handler and an exception handler through the
-`Process` port, registers one shutdown function on the first call, and
-reserves 32 KiB. A second call does nothing. `uninstall()` pops both
+`Process` port, registers one shutdown function on the first call, and sets
+aside what a report takes after a memory exhaustion: it builds one incident,
+which loads the classes, and reserves 64 KiB and 32 objects, whose places in
+PHP's table of objects the new ones take, since PHP can only double that
+table when it is full. A second call does nothing. `uninstall()` pops both
 handlers and frees the reserve; the shutdown function stays registered and
-does nothing until the next `install()`.
+does nothing until the next `install()`. An endless recursion often leaves
+PHP no room to call the shutdown function: nothing is reported then.
 
 | What happens | What the net does | Disposition | Answered | The process |
 |---|---|---|---|---|
@@ -94,7 +98,8 @@ console script, installs the net.
 
 `LoggerReporter` logs `{class} ({disposition}), correlation ID
 {correlation_id}` with the context keys `exception` (the Throwable),
-`class`, `disposition`, `category` and `correlation_id`.
+`class`, `disposition`, `category` and `correlation_id`. Its constructor
+loads `Psr\Log\LogLevel`, so that a report at shutdown loads no class.
 
 `ErrorLogReporter` writes one record to the PHP error log:
 `<disposition> <class> [<category>] <correlation ID>: <message> in

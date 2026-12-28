@@ -195,7 +195,7 @@ final class SpecConformanceTest extends TestCase
             }
         }
 
-        self::assertSame(['ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException'], $thrown);
+        self::assertSame(['ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException', 'ErrorHandler.php: ErrorException'], $thrown);
     }
 
     #[Test]
