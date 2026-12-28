@@ -15,7 +15,7 @@ console encode the failures that reach their edges (ADR-001).
 
 Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
 ADR-006, and the DI contracts of the provider, ADR-007),
-`kariricode/exception` ^2.1 (`Failure`, `Category`) and `psr/log` ^3.0,
+`kariricode/exception` ^2.1 or ^3.0 (`Failure`, `Category`) and `psr/log` ^3.0,
 imported only by `Core\Reporter\LoggerReporter` and the provider.
 
 ## 2. Types
