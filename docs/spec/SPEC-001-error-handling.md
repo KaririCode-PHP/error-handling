@@ -1,7 +1,7 @@
 # SPEC-001 — kariricode/error-handling
 
-**Version:** 1.2.0 · **Spec:** KaririCode 4.6.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
-**Date:** 2026-12-12
+**Version:** 2.3.0 · **Spec:** KaririCode 4.11.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Date:** 2026-12-28
 
 ## 1. Scope
 
@@ -15,7 +15,7 @@ console encode the failures that reach their edges (ADR-001).
 
 Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
 ADR-006, and the DI contracts of the provider, ADR-007),
-`kariricode/exception` ^2.1 or ^3.0 (`Failure`, `Category`) and `psr/log` ^3.0,
+`kariricode/exception` ^3.0 (`Failure`, `Category`) and `psr/log` ^3.0,
 imported only by `Core\Reporter\LoggerReporter` and the provider.
 
 ## 2. Types

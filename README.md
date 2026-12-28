@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 The process-level net: uncaught exceptions, PHP errors and fatal errors, each reported once with a correlation ID.
 
@@ -108,7 +108,7 @@ logger.
 - PHP ^8.4
 - `kariricode/contract` ^2.15, for the error-handling port that
   `ErrorHandler` and `Incident` implement (ADR-006)
-- `kariricode/exception` ^2.1 || ^3.0, for the classification of a failure
+- `kariricode/exception` ^3.0, for the classification of a failure
 - `psr/log` ^3.0, the interface only; `LoggerReporter` uses it
 
 ## Installation
@@ -474,11 +474,11 @@ declared one.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | none |
@@ -491,7 +491,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 The 9 public types are tagged `@api` and covered: within 2.x, a release
 does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
-breaks a caller (KaririCode Specification 4.8.1 §32.3). No type is
+breaks a caller (KaririCode Specification 4.11.0 §32.3). No type is
 `@experimental`, and only `Core\Reporter\EscapesControlCharacters`, the
 trait that the two reporters share, is `@internal`. The promise also covers
 the values of `Disposition`, the PSR-3 level `LoggerReporter` gives each one,
@@ -553,6 +553,7 @@ Other kcode commands that serve this repository:
 | [ADR-006](docs/adr/ADR-006-the-contract-port.md) | the contract's error-handling port |
 | [ADR-007](docs/adr/ADR-007-the-service-provider.md) | the service provider |
 | [ADR-008](docs/adr/ADR-008-specification-4-8-1.md) | Specification 4.8.1: the shape of failures, the inline overrides, no instruction lane |
+| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | the gates of Specification 4.11.0, measured |
 | [QD-V480](docs/quality/QD-V480-COMPLIANCE.md) | measured gates of 2.1.0 |
 | [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates of 2.0.0 |
 | [SECURITY](SECURITY.md) | reporting, threat model, ASVS map |

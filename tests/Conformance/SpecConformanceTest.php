@@ -321,14 +321,14 @@ final class SpecConformanceTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^2.1 || ^3.0', 'psr/log' => '^3.0'],
+            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^3.0', 'psr/log' => '^3.0'],
             $composer['require'],
             'Spec §31: the error-handling port of kariricode/contract 2.15 (ADR-006), the classification of kariricode/exception 2.1 (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
         );
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-004)');
         self::assertSame(['version' => '1.3', 'level' => 1], $composer['extra']['kariricode']['arfa'], '§29.3 G4');
         self::assertSame(['version' => '5.0', 'level' => 1], $composer['extra']['kariricode']['asvs'], '§29.3 G4');
-        self::assertSame('4.8.1', $composer['extra']['kariricode']['spec'], 'E-044');
+        self::assertSame('4.11.0', $composer['extra']['kariricode']['spec'], 'E-044');
     }
 
     #[Test]

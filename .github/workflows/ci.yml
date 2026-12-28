@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KCODE_VERSION: 1.14.2
-  KCODE_SHA256: e327eee05cedd853e5a043468ea4ba194b322067cb03e8df3648e28e92eba637
+  KCODE_VERSION: 1.15.0
+  KCODE_SHA256: 27d68088e0d467b7c1f2a3349dab10608198415d88ef086192c7b56169a1bc9a
 
 jobs:
   gates:

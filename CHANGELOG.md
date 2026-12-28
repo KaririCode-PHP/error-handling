@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-28
+
 ### Security
 
 - `ErrorLogReporter` escapes every control character of Unicode, its line and
@@ -15,11 +17,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Allow kariricode/exception 3.x alongside the supported 2.x versions.
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
 - The tests of the security controls under a fault or hostile input are grouped as
   `fail-closed`, and `composer security` runs them.
-- Development only: CI runs KaririCode DevKit 1.14.2 with its own rule for cognitive
+- Development only: CI runs KaririCode DevKit 1.15.0 with its own rule for cognitive
   complexity (Specification 4.10.3, §13, E-099); the limits stay as they were.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Fixed
 
