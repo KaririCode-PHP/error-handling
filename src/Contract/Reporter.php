@@ -9,7 +9,8 @@ use KaririCode\ErrorHandling\Incident;
 /**
  * Where incidents go: a PSR-3 log, an error tracker, the PHP error log. The
  * handler calls it once per incident; when it throws, the incident and that
- * failure go to the PHP error log instead (ADR-002).
+ * failure go to the PHP error log instead (ADR-002), and when it ends the
+ * process, the incident goes there at shutdown.
  *
  * ARFA 1.3: the telemetry side of §12.3, where the full diagnostics go.
  * Spec 4.6: a capability interface, named without a suffix (§16.3).

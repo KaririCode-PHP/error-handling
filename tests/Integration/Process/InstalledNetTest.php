@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling\Tests\Integration\Process;
 
+use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -94,6 +95,40 @@ final class InstalledNetTest extends TestCase
         self::assertSame([255, [['critical', 'ErrorException', 'req-42']], self::ANSWER], self::scenario($scenario, 'logger'));
     }
 
+    /**
+     * @return iterable<string, array{string, int}> how the reporter ends the process, and with which exit status
+     */
+    public static function reportersThatEndTheProcess(): iterable
+    {
+        yield 'a fatal error' => ['fatal', 255];
+        yield 'exit()' => ['exit', 3];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('reportersThatEndTheProcess')]
+    public function anIncidentWhoseReporterEndsTheProcessReachesThePhpErrorLog(string $reporter, int $expected): void
+    {
+        [$status, $reports, $errorLog] = self::scenario('uncaught', $reporter);
+
+        self::assertSame([$expected, []], [$status, $reports]);
+        self::assertStringContainsString('uncaught LogicException [INTERNAL] req-42: A detail only the log may see. in ', $errorLog);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aWorkerLoopGoesOnAfterAnExceptionThatCannotBeClassified(): void
+    {
+        [$status, $reports, $answer] = self::scenario('worker');
+
+        self::assertSame(
+            [['uncaught', BrokenClientText::class, 'The first job failed.', 'req-42'], ['uncaught', 'ErrorException'], ['uncaught', 'LogicException', 'The second job failed.', 'req-42']],
+            [$reports[0], array_slice($reports[1], 0, 2), $reports[2]],
+        );
+        self::assertSame(self::ANSWER . self::ANSWER, $answer);
+        self::assertSame(0, $status);
+    }
+
     #[Test]
     public function afterUninstallPhpHandlesTheThrowableAsItWouldWithoutTheNet(): void
     {
@@ -101,11 +136,11 @@ final class InstalledNetTest extends TestCase
     }
 
     /**
-     * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr
+     * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr with the PHP error log
      */
     private static function scenario(string $scenario, string $reporter = ''): array
     {
-        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter];
+        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_log=', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 

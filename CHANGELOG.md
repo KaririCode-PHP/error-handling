@@ -33,6 +33,11 @@ follows [Semantic Versioning](https://semver.org/).
   status, the client got an empty page with status 200, which a cache could store and
   a monitor took for a healthy service. A status that the application chose before
   stays, and a closure that sets its own needs no change.
+- An exception whose `clientMessage()` throws no longer ends a worker loop. `handle()`
+  and `report()` let the second failure out, and the first was in no log. Both are
+  reported now, under one correlation ID, and the caller reads the generic text.
+- An incident whose reporter ends the process, by a fatal error or by `exit`, reaches
+  the PHP error log at shutdown. It was in no log before.
 - `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
   The PHP error log used to cut it after the class name, without the message, the
   correlation ID and the trace.

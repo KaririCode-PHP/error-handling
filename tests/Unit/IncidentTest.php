@@ -7,6 +7,7 @@ namespace KaririCode\ErrorHandling\Tests\Unit;
 use KaririCode\Contract\Exception\NotFound;
 use KaririCode\ErrorHandling\Disposition;
 use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use KaririCode\Exception\Category;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -81,6 +82,21 @@ final class IncidentTest extends TestCase
         self::assertSame('The server could not complete the request.', $hidden->failure->message, 'a fault of the server never shows its message');
         self::assertSame([$missing, Disposition::Answered, Category::NotFound], [$shown->error, $shown->disposition, $shown->failure->category]);
         self::assertSame('No invoice has that number.', $shown->failure->message);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anExceptionThatFailsToGiveTheTextOfItsCallerIsAFaultOfTheServer(): void
+    {
+        // Classified by itself, this one would show its own message
+        $thrown = new class ('No template has the name invoice-refused.') extends \OutOfBoundsException implements NotFound {};
+        $error = new BrokenClientText('Invoice 7 was refused.', $thrown);
+
+        $incident = Incident::of($error, Disposition::Uncaught, 'req-1');
+
+        self::assertSame([$error, Category::Internal], [$incident->error, $incident->failure->category]);
+        self::assertSame('The server could not complete the request.', $incident->failure->message);
+        self::assertSame($thrown, $incident->failure->cause?->getPrevious());
     }
 
     #[Test]

@@ -12,6 +12,7 @@ use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\Core\Reporter\LoggerReporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use Psr\Log\AbstractLogger;
 
 require dirname(__DIR__, 4) . '/vendor/autoload.php';
@@ -27,7 +28,22 @@ $reporters = [
             fwrite(STDOUT, json_encode([$level, $context['class'] ?? null, $context['correlation_id'] ?? null], JSON_THROW_ON_ERROR) . "\n");
         }
     }),
+    'fatal' => new class implements Reporter {
+        public function report(Incident $incident): void
+        {
+            ini_set('memory_limit', '32M');
+            fwrite(STDOUT, str_repeat('x', 1 << 30));
+        }
+    },
+    'exit' => new class implements Reporter {
+        public function report(Incident $incident): void
+        {
+            exit(3);
+        }
+    },
 ];
+
+$failedJobs = [new BrokenClientText('The first job failed.', new RuntimeException('No text.')), new LogicException('The second job failed.')];
 
 $errors = new ErrorHandler(
     reporter: $reporters[$reporter] ?? new class implements Reporter {
@@ -80,6 +96,11 @@ $scenarios = [
     'memory-blocks' => static fn() => $exhaust('16M', static fn(): string => str_repeat('x', 1 << 20)),
     'memory-strings' => static fn() => $exhaust('32M', static fn(): string => str_repeat('x', 1000)),
     'memory-objects' => static fn() => $exhaust('39M', static fn(): stdClass => new stdClass()),
+    'worker' => static function () use ($errors, $failedJobs): void {
+        foreach ($failedJobs as $failure) {
+            $errors->handle($failure);
+        }
+    },
     'uninstalled' => static function () use ($errors): never {
         $errors->uninstall();
 

@@ -93,8 +93,16 @@ console script, installs the net.
   sends the incident and that failure, under the same correlation ID, to
   `ErrorLogReporter`; a failure of the error log itself is dropped. An
   incident created while the reporter runs goes to the error log directly.
+- A reporter that ends the process, by a fatal error or by `exit`, never
+  comes back from the guard. The shutdown check finds its incident there and
+  sends it to `ErrorLogReporter`, after it reported and answered the fatal
+  error.
 - A Throwable the respond closure throws is reported as `uncaught` under
   the incident's correlation ID, and not answered.
+- A Throwable whose classification throws, because of its `clientMessage()`,
+  keeps its incident, with the failure of a fault of the server and its
+  generic text. What was thrown is reported as `uncaught` under the same
+  correlation ID, as the previous exception of an `ErrorException`.
 
 ## 5. Reporters
 
@@ -132,12 +140,13 @@ lowercase hexadecimal digits from `random_bytes(16)`.
 ## 7. Error model
 
 The package declares no exception and claims no block of error codes. The
-only Throwable it creates is PHP's `ErrorException`, from a PHP error.
-Nothing it calls is allowed to escape a handler: failures of the reporter
-and of the respond closure are reported (§4), and a failure of the PHP
-error log is dropped. Outside the handlers, a container entry under
-`Psr\Log\LoggerInterface` that is not a logger fails with PHP's own
-TypeError when the provider builds the net (§3).
+only Throwable it creates is PHP's `ErrorException`, from a PHP error or
+around what the classification of a Throwable threw. Nothing it calls is
+allowed to escape a handler, `handle()` or `report()`: failures of the
+reporter, of the respond closure and of the classification are reported
+(§4), and a failure of the PHP error log is dropped. Outside them, a
+container entry under `Psr\Log\LoggerInterface` that is not a logger fails
+with PHP's own TypeError when the provider builds the net (§3).
 
 ## 8. ARFA 1.3
 

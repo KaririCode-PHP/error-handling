@@ -124,7 +124,8 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private bool $shutdownRegistered = false;
 
-    private bool $reporting = false;
+    /** The incident the reporter is working on; at shutdown, one that the reporter never finished */
+    private ?Incident $delivering = null;
 
     /** @var list<stdClass|string> */
     private array $reserved = [];
@@ -205,7 +206,7 @@ final class ErrorHandler implements ErrorHandlerContract
     private function onError(int $severity, string $message, string $file, int $line): bool
     {
         // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
-        if ($this->reporting || ($this->process->errorReporting() & $severity) === 0) {
+        if ($this->delivering !== null || ($this->process->errorReporting() & $severity) === 0) {
             return false;
         }
 
@@ -223,13 +224,21 @@ final class ErrorHandler implements ErrorHandlerContract
     private function onShutdown(): void
     {
         $this->release();
-        $last = $this->process->lastError();
 
-        if (!$this->installed || $last === null || ($last['type'] & self::FATAL) === 0) {
+        if (!$this->installed) {
             return;
         }
 
-        $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
+        $last = $this->process->lastError();
+
+        if ($last !== null && ($last['type'] & self::FATAL) !== 0) {
+            $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
+        }
+
+        // Last, because its record may be what exhausted the memory
+        if ($this->delivering !== null) {
+            $this->fallBack($this->delivering);
+        }
     }
 
     private function deprecated(ErrorException $notice): void
@@ -256,6 +265,12 @@ final class ErrorHandler implements ErrorHandlerContract
         $incident = Incident::of(error: $error, disposition: $disposition, correlationId: $correlationId ?? $this->correlationId());
         $this->incidents[$error] = $incident;
         $this->deliver($incident);
+        $cause = $incident->failure->cause;
+
+        // Another cause than the Throwable is what its classification threw
+        if ($cause !== null && $cause !== $error) {
+            $this->incidentOf(error: $cause, disposition: Disposition::Uncaught, correlationId: $incident->correlationId);
+        }
 
         return $incident;
     }
@@ -263,20 +278,20 @@ final class ErrorHandler implements ErrorHandlerContract
     private function deliver(Incident $incident): void
     {
         // A reporter that reports from inside report() reaches the PHP error log, not itself
-        if ($this->reporting) {
+        if ($this->delivering !== null) {
             $this->fallBack($incident);
 
             return;
         }
 
-        $this->reporting = true;
+        $this->delivering = $incident;
 
         try {
             $this->reporter->report($incident);
         } catch (Throwable $failure) {
             $this->fallBack($incident, Incident::of(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId));
         } finally {
-            $this->reporting = false;
+            $this->delivering = null;
         }
     }
 

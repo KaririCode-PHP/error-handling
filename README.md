@@ -227,8 +227,9 @@ register_shutdown_function(ini_set(...), 'memory_limit', '256M');
 ```
 
 The package declares no exception of its own. The only Throwable it
-creates is PHP's `ErrorException`, from a PHP error: code 0, the error's
-severity, message, file and line.
+creates is PHP's `ErrorException`: from a PHP error, with code 0 and the
+error's severity, message, file and line, and around what the
+`clientMessage()` of an exception threw.
 
 `LoggerReporter` logs at the levels PSR-3 describes: critical for
 `uncaught` and `fatal`, error for `answered`, warning for `deprecated`,
@@ -267,9 +268,16 @@ assert($reported->getArrayCopy() === ['answered req-42']);
 assert($incident->failure->message === 'The server could not complete the request.');
 ```
 
-When the reporter throws, the incident and the reporter's failure go to the
-PHP error log under the same correlation ID; when the respond closure
-throws, its failure is reported under the incident's ID.
+Nothing that fails on the way hides the first failure:
+
+- When the reporter throws, the incident and the reporter's failure go to the
+  PHP error log under the same correlation ID.
+- When the reporter ends the process, by a fatal error or by `exit`, its
+  incident goes to the PHP error log at shutdown.
+- When the respond closure throws, its failure is reported under the
+  incident's ID.
+- When the `clientMessage()` of an exception throws, that failure is reported
+  under the same ID, and the caller reads the generic text.
 
 ## Correlation IDs
 
