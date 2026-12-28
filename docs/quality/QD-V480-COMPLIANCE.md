@@ -70,7 +70,8 @@ Open, not scored (E-006):
 
 ## Dependency verification on 2026-12-28
 
-PHP 8.4.28 and DevKit 1.14.2. The project lock retains Exception 2.x.
+PHP 8.4.28 and DevKit 1.14.2. The project lock still held Exception 2.x then;
+2.3.0 requires `^3.0` only.
 The locked suite passed 109 tests.
 An isolated Composer resolution with Exception 3.0.0 and Contract 2.17.3 passed the same 109 tests.
 

@@ -37,19 +37,23 @@ follows [Semantic Versioning](https://semver.org/).
   objects filled the memory. The net often had no room left to load its own classes:
   the script ended without an incident and without an answer, and the PHP error log
   held only PHP's own line. `install()` now loads them and reserves 64 KiB, before
-  32 KiB, and room for 32 objects. A reporter that needs more room still has to raise
-  the limit at shutdown; the README shows the line, and names in *Limits* what can
-  still be lost.
-- A web request that ends on an uncaught exception or on a PHP warning gets status
-  500, as PHP alone gives it. With the net installed and no respond closure that set a
-  status, the client got an empty page with status 200, which a cache could store and
-  a monitor took for a healthy service. A status that the application chose before
-  stays, and a closure that sets its own needs no change.
+  32 KiB, and room for 32 objects. That costs a web request about 41 KB and a few
+  hundredths of a millisecond more ([README](README.md#what-the-net-does)). A reporter
+  that needs more room still has to raise the limit at shutdown; the README shows the
+  line, and names in *Limits* what can still be lost.
+- A web request that ends on an uncaught exception, also on one that the net made of a
+  PHP warning, gets status 500, as PHP alone gives an uncaught exception. When nothing
+  had set a status, the client got 200, with an empty page if there was no respond
+  closure, which a cache could store and a monitor took for a healthy service. A status
+  other than 200 that the application chose before stays, and a closure that sets its
+  own needs no change. **A closure that answers with status 200 on purpose, as some
+  JSON-RPC and GraphQL services do, now has to call `http_response_code(200)`.**
 - An exception whose `clientMessage()` throws no longer ends a worker loop. `handle()`
   and `report()` let the second failure out, and the first was in no log. Both are
   reported now, under one correlation ID, and the caller reads the generic text.
 - An incident whose reporter ends the process, by a fatal error or by `exit`, reaches
-  the PHP error log at shutdown. It was in no log before.
+  the PHP error log at shutdown. It was in no log before, unless the reporter had
+  already sent it; it then stands in both.
 - `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
   The PHP error log used to cut it after the class name, without the message, the
   correlation ID and the trace.
@@ -63,7 +67,11 @@ follows [Semantic Versioning](https://semver.org/).
   families (Specification 4.11.0 §17.2, E-101).
 - *Limits* in the README names weaknesses that 2.2.1 has too: an endless recursion can
   leave PHP no room to call the net, a reporter that suspends a Fiber holds the net for
-  the other Fibers, and what the script printed stays in front of the answer.
+  the other Fibers, a logger that renames the parameters of PSR-3 gets no incident, and
+  what the script printed stays in front of the answer.
+- The docblock of every public type has an example that runs.
+- SECURITY.md sets targets for the correction of a confirmed vulnerability: 7, 30, 90
+  or 180 days by severity.
 
 ## [2.2.1] - 2026-12-20
 

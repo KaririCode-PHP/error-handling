@@ -58,8 +58,9 @@ The status 500 is what PHP gives when no handler is installed and
 `display_errors` is off. `PhpProcess` sets it before the exception handler
 runs when `http_response_code()` is 200, the status nobody chose, and no
 header was sent, so another status that the application chose stays, and the
-respond closure can still choose one. In the CLI there is no status to set.
-After a fatal error PHP has set it itself.
+respond closure can still choose one, 200 included. In the CLI there is no
+status to set. After a fatal error PHP has set it itself, when `display_errors`
+is off.
 
 `handle(Throwable)` reports a Throwable as `uncaught` and answers it, but
 does not end the process and sets no status: a worker loop calls it.
@@ -98,7 +99,10 @@ console script, installs the net.
 - A reporter that ends the process, by a fatal error or by `exit`, never
   comes back from the guard. The shutdown check finds its incident there and
   sends it to `ErrorLogReporter`, after it reported and answered the fatal
-  error.
+  error. It cannot know whether the reporter had sent the incident, so a second
+  record is possible; the same holds for a child process that the reporter forked
+  and that ends inside it, and for a reporter whose Fiber is suspended when the
+  script ends.
 - A Throwable the respond closure throws is reported as `uncaught` under
   the incident's correlation ID, and not answered.
 - A Throwable whose classification throws, because of its `clientMessage()`,
@@ -155,7 +159,7 @@ with PHP's own TypeError when the provider builds the net (§3).
 | Principle | Here |
 |---|---|
 | Definition 4.3.1, the default handler | the net takes every error no edge handled, and handles each one once |
-| §12.3, error information disclosure | the respond closure gets the failure's text, generic for a fault of the server; the Throwable goes to the reporter |
+| §12.3, error information disclosure | `Incident::$failure` holds the text for the caller, generic for a fault of the server; the Throwable, in `Incident::$error`, is for the reporter, and the respond closure must not write it |
 | §7.2, protocol adapters | none here: the edges encode their own protocol |
 
 ## 9. References

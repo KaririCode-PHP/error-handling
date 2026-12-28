@@ -197,8 +197,9 @@ The respond closure writes what the caller may read: `$incident->failure`
 is the classification of kariricode/exception, whose message is generic
 for a fault of the server (a Runtime or uncategorised failure) and the
 exception's own text only for a failure the caller can act on (Validation,
-NotFound and the like). The Throwable itself, with its message and trace,
-goes to the reporter only (Spec §23.6).
+NotFound and the like). The Throwable itself, with its message and trace, is
+for the reporter. The closure gets the same incident and could read it in
+`$incident->error`: it must not write it (Spec §23.6).
 
 ## What the net does
 
@@ -215,7 +216,9 @@ Once a handler has run, PHP ends the CLI with status 0; the net exits with
 script that died still looks failed to a shell, cron or CI (ADR-003). For
 the same reason it gives a web request status 500 before the respond closure
 runs, unless the application chose a status other than 200 or the headers
-were sent; the closure can still choose another.
+were sent. The closure can still choose another: one that answers with status
+200 on purpose, as some JSON-RPC and GraphQL services do, calls
+`http_response_code(200)`.
 
 `install()` loads the classes a report takes and reserves 64 KiB and room
 for 32 objects, which the shutdown check frees first, so a memory exhaustion
@@ -226,6 +229,15 @@ leaves room to report it. A reporter or a respond closure that needs more
 // illustrative — before install(); a value above the limit of your php.ini
 register_shutdown_function(ini_set(...), 'memory_limit', '256M');
 ```
+
+The line changes nothing where the PHP-FPM pool sets the limit with
+`php_admin_value`, because no script can change such a value: raise the limit in
+the pool.
+
+`install()` takes about 0.03 ms and 80 KB of a PHP-FPM request (2.3.0 on PHP
+8.4.21 with a warm OPcache, Intel Core i7-13620H; median of 250 requests, with
+`hrtime()` and `memory_get_usage()` around the call). A script without OPcache
+loads the classes from their files, about 0.3 ms once.
 
 The package declares no exception of its own. The only Throwable it
 creates is PHP's `ErrorException`: from a PHP error, with code 0 and the
@@ -451,6 +463,13 @@ declared one.
 - While a reporter runs, the net leaves PHP errors to PHP and sends other
   incidents to the PHP error log. A reporter that suspends a Fiber keeps the net
   in that state for the other Fibers (ADR-002).
+- An incident that the reporter already sent can stand in the PHP error log too,
+  under the same correlation ID: when the reporter then calls `exit`, when a child
+  process that it forked ends inside it, and when the script ends while its Fiber
+  is suspended.
+- `LoggerReporter` calls the logger with the parameter names of PSR-3 (`level`,
+  `message`, `context`). A logger that gives them other names gets no incident:
+  each one goes to the PHP error log, with the `Error` that PHP throws.
 - After a memory exhaustion the reporter and the respond closure work in the
   64 KiB that `install()` reserved. A reporter that needs more exhausts the
   memory again, which is a fatal error that no fallback sees: the incident is
