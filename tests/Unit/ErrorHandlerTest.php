@@ -109,6 +109,11 @@ final class ErrorHandlerTest extends TestCase
     #[Test]
     public function installReservesMemoryThatUninstallAndShutdownGiveBack(): void
     {
+        // PHP allocates memory of its own on the first call of a method, so each one runs once before the measurement
+        $first = $this->handler();
+        $first->install();
+        $this->process->shutDown();
+        $first->uninstall();
         $errors = $this->handler();
 
         $before = memory_get_usage();
