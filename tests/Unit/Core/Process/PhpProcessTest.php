@@ -14,8 +14,8 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The methods that end or outlive the process, terminate() and
- * atShutdown(), run in tests/Integration/Process, in a PHP process of their own.
+ * What terminate() and a callback of atShutdown() do when a process ends is
+ * tested in tests/Integration/Process, in a PHP process of their own.
  */
 #[CoversClass(PhpProcess::class)]
 final class PhpProcessTest extends TestCase
@@ -66,6 +66,18 @@ final class PhpProcessTest extends TestCase
         self::handledByThePushedHandler(new LogicException('A bug.'));
 
         self::assertSame($found, http_response_code());
+    }
+
+    #[Test]
+    public function aShutdownCallbackWaitsForTheEndOfTheProcess(): void
+    {
+        $calls = 0;
+
+        (new PhpProcess())->atShutdown(static function () use (&$calls): void {
+            ++$calls;
+        });
+
+        self::assertSame(0, $calls);
     }
 
     #[Test]
