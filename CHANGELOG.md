@@ -21,6 +21,11 @@ follows [Semantic Versioning](https://semver.org/).
   32 KiB, and room for 32 objects. A reporter that needs more room still has to raise
   the limit at shutdown; the README shows the line, and names in *Limits* what can
   still be lost.
+- A web request that ends on an uncaught exception or on a PHP warning gets status
+  500, as PHP alone gives it. With the net installed and no respond closure that set a
+  status, the client got an empty page with status 200, which a cache could store and
+  a monitor took for a healthy service. A status that the application chose before
+  stays, and a closure that sets its own needs no change.
 - `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
   The PHP error log used to cut it after the class name, without the message, the
   correlation ID and the trace.

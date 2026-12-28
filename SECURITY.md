@@ -37,7 +37,7 @@ reads and what the log keeps. It defends three things:
 | The caller reads internals: a message with a path, a query or a secret, a stack trace (CWE-209) | the net writes nothing itself; the respond closure gets `Incident::$failure`, whose message is generic for a fault of the server (kariricode/exception, Specification ADR-001 decision 3); the Throwable goes to the reporter only |
 | A failure is lost: a reporter or a responder throws, memory runs out | the reporter's failure and the incident go to the PHP error log under one correlation ID; the responder's failure is reported; `install()` loads the classes a report takes and reserves 64 KiB, freed first at shutdown; what a memory exhaustion can still lose is in the README, *Limits* |
 | A value forges a log line or a header (CWE-117) | a correlation ID that is not `[A-Za-z0-9._-]{1,128}` is replaced; `ErrorLogReporter` escapes control characters in messages, class names and file names |
-| A script that died looks successful to a supervisor | the installed handler exits with 255 after an uncaught Throwable (ADR-003) |
+| A script that died looks successful to a supervisor, a cache or a client | after an uncaught Throwable the installed handler exits with 255 (ADR-003), and a web request gets status 500 unless the application chose another than 200 |
 
 Out of scope, by design:
 

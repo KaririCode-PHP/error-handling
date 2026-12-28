@@ -46,17 +46,24 @@ PHP no room to call the shutdown function: nothing is reported then.
 
 | What happens | What the net does | Disposition | Answered | The process |
 |---|---|---|---|---|
-| A Throwable nothing caught | reports it, answers it, `terminate(255)` | `uncaught` | yes | ends with 255 |
+| A Throwable nothing caught | gives a web request status 500, reports it, answers it, `terminate(255)` | `uncaught` | yes | ends with 255 |
 | A PHP error, not a deprecation, that `error_reporting()` lets through | throws `ErrorException` (code 0, the severity, file and line) where it was raised | — | — | goes on if the code catches it |
 | A deprecation that `error_reporting()` lets through | reports it the first time its file and line raise it; returns `true` | `deprecated` | no | goes on |
 | An error that `error_reporting()` silences (the ini level, `@`) | returns `false`: PHP handles it | — | — | goes on |
 | An error raised while a reporter runs | returns `false`: PHP handles it | — | — | goes on |
 | A fatal error: `error_get_last()` holds `E_ERROR`, `E_PARSE`, `E_CORE_ERROR` or `E_COMPILE_ERROR` at shutdown | frees the reserve, reports it as an `ErrorException`, answers it | `fatal` | yes | ends with PHP's status, 255 |
 
+The status 500 is what PHP gives when no handler is installed and
+`display_errors` is off. `PhpProcess` sets it before the exception handler
+runs when `http_response_code()` is 200, the status nobody chose, and no
+header was sent, so another status that the application chose stays, and the
+respond closure can still choose one. In the CLI there is no status to set.
+After a fatal error PHP has set it itself.
+
 `handle(Throwable)` reports a Throwable as `uncaught` and answers it, but
-does not end the process: a worker loop calls it. `report(Throwable)`
-reports a failure an edge answered, as `answered`, without answering it.
-Both return the `Incident`.
+does not end the process and sets no status: a worker loop calls it.
+`report(Throwable)` reports a failure an edge answered, as `answered`,
+without answering it. Both return the `Incident`.
 
 `ErrorHandler` implements kariricode/contract's `ErrorHandling\ErrorHandler`
 (`install()`, `report()`) and `Incident` its `ErrorHandling\Incident`

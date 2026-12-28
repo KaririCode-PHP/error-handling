@@ -36,6 +36,8 @@ final class SpecConformanceTest extends TestCase
         'error_clear_last',
         'error_log',
         'ini_set',
+        'http_response_code',
+        'headers_sent',
     ];
 
     #[Test]

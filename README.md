@@ -188,7 +188,9 @@ $errors->install();
 ```
 
 Without a reporter, incidents go to the PHP error log, the target of the
-`error_log` ini setting. Without a respond closure, nothing is answered.
+`error_log` ini setting. Without a respond closure, nothing is answered: a
+web client gets an empty page with status 500, as PHP alone sends it in
+production.
 
 The respond closure writes what the caller may read: `$incident->failure`
 is the classification of kariricode/exception, whose message is generic
@@ -201,7 +203,7 @@ goes to the reporter only (Spec §23.6).
 
 | What happens | The net | The process |
 |---|---|---|
-| A Throwable nothing caught | reports it as `uncaught`, answers it | ends with status 255 |
+| A Throwable nothing caught | reports it as `uncaught`, answers it | ends with status 255; a web request has HTTP status 500 |
 | A warning, a notice, a user error | throws an `ErrorException` where it was raised | goes on if that code catches it |
 | A deprecation | reports it as `deprecated`, once for each file and line | goes on |
 | An error silenced by `@` or by `error_reporting` | leaves it to PHP | goes on |
@@ -209,7 +211,11 @@ goes to the reporter only (Spec §23.6).
 
 Once a handler has run, PHP ends the CLI with status 0; the net exits with
 255, the status PHP gives an uncaught Throwable without a handler, so a
-script that died still looks failed to a shell, cron or CI (ADR-003).
+script that died still looks failed to a shell, cron or CI (ADR-003). For
+the same reason it gives a web request status 500 before the respond closure
+runs, unless the application chose a status other than 200 or the headers
+were sent; the closure can still choose another.
+
 `install()` loads the classes a report takes and reserves 64 KiB and room
 for 32 objects, which the shutdown check frees first, so a memory exhaustion
 leaves room to report it. A reporter or a respond closure that needs more
@@ -441,7 +447,9 @@ declared one.
   also with that line. The failure is then in the PHP error log only, as PHP
   wrote it.
 - Under PHP-FPM an uncaught Throwable ends the request; the exit status
-  only matters to the CLI (ADR-003).
+  only matters to the CLI (ADR-003). `handle()` ends nothing and sets no HTTP
+  status: code that catches a failure and hands it over chooses the status, in
+  the respond closure for instance.
 - The contract's port has `install()` and `report()` only: an edge that
   knows only the port cannot call `handle()` or `uninstall()`, and reads
   the correlation ID of an incident, not its failure or disposition

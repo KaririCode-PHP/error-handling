@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\ErrorHandling\Tests\Unit\Core\Process;
 
 use KaririCode\ErrorHandling\Core\Process\PhpProcess;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -34,16 +38,34 @@ final class PhpProcessTest extends TestCase
     #[Test]
     public function theExceptionHandlerStackIsPhps(): void
     {
-        $process = new PhpProcess();
         $before = self::currentExceptionHandler();
-        $probe = static function (\Throwable $error): void {};
+        $error = new LogicException('A bug.');
 
-        $process->pushExceptionHandler($probe);
-        $installed = self::currentExceptionHandler();
-        $process->popExceptionHandler();
-
-        self::assertSame($probe, $installed);
+        self::assertSame([$error], self::handledByThePushedHandler($error));
+        self::assertFalse(http_response_code(), 'the CLI has no HTTP status');
         self::assertSame($before, self::currentExceptionHandler());
+    }
+
+    /**
+     * @return iterable<string, array{int, int}> the status before, and the one the handler finds
+     */
+    public static function statuses(): iterable
+    {
+        yield 'the status nobody chose' => [200, 500];
+        yield 'a status the application chose' => [404, 404];
+    }
+
+    #[Test]
+    #[DataProvider('statuses')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function anUncaughtThrowableGivesTheRequestStatus500UnlessAnotherWasChosen(int $before, int $found): void
+    {
+        http_response_code($before);
+
+        self::handledByThePushedHandler(new LogicException('A bug.'));
+
+        self::assertSame($found, http_response_code());
     }
 
     #[Test]
@@ -95,6 +117,24 @@ final class PhpProcessTest extends TestCase
         unlink($log);
 
         self::assertStringContainsString('The ledger replica is behind.', $written);
+    }
+
+    /**
+     * @return list<\Throwable> what a handler receives when PHP calls the one that PhpProcess installed for it
+     */
+    private static function handledByThePushedHandler(\Throwable $error): array
+    {
+        $handled = [];
+        $process = new PhpProcess();
+        $process->pushExceptionHandler(static function (\Throwable $error) use (&$handled): void {
+            $handled[] = $error;
+        });
+        $installed = self::currentExceptionHandler();
+        $process->popExceptionHandler();
+        self::assertInstanceOf(\Closure::class, $installed);
+        $installed($error);
+
+        return $handled;
     }
 
     private static function currentErrorHandler(): mixed

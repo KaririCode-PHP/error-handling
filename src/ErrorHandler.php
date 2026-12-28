@@ -25,6 +25,8 @@ use WeakMap;
  * - An uncaught Throwable is reported as Uncaught, answered, and ends the
  *   process with exit status 255, the status PHP gives it when no handler
  *   is installed; once a handler has run, PHP would exit with 0 (ADR-003).
+ *   For the same reason a web request gets HTTP status 500 before the respond
+ *   closure runs, unless the application chose another.
  * - A PHP error that error_reporting() lets through, so not one silenced by
  *   `@` or by the ini setting, is thrown as an ErrorException where it
  *   happened. A deprecation is reported once for each place that raises it,
