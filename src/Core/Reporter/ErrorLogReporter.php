@@ -20,10 +20,12 @@ use Throwable;
  *
  * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
- * Preconditions: none. A control character in a message, a class name or a
- * file name is written as an escape (`\n`, `\r`, `\000`), so a message cannot
- * add a line that reads as another record (CWE-117), and the NUL byte in the
- * name of an anonymous class cannot end the record early.
+ * Preconditions: none. A control character, a line separator or a
+ * bidirectional control in a message, a class name or a file name is written
+ * as an escape (`\n`, `\000`, `\302\205`), so a message cannot add a line that
+ * reads as another record (CWE-117), and the NUL byte in the name of an
+ * anonymous class cannot end the record early. The paths in the stack trace
+ * are written as PHP gives them.
  *
  * Thread-safety: immutable.
  *
@@ -56,6 +58,8 @@ use Throwable;
  */
 final readonly class ErrorLogReporter implements Reporter
 {
+    use EscapesControlCharacters;
+
     public function __construct(private Process $process = new PhpProcess()) {}
 
     #[\Override]
@@ -76,10 +80,5 @@ final readonly class ErrorLogReporter implements Reporter
     private static function origin(Throwable $error): string
     {
         return self::escaped($error->getMessage()) . ' in ' . self::escaped($error->getFile()) . ':' . $error->getLine();
-    }
-
-    private static function escaped(string $text): string
-    {
-        return addcslashes($text, "\0..\37\177");
     }
 }

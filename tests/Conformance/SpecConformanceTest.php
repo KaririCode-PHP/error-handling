@@ -60,7 +60,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(9, self::types(), 'src/ holds the 9 types of SPEC-001 §2');
+        self::assertCount(10, self::types(), 'src/ holds the 10 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -383,7 +383,7 @@ final class SpecConformanceTest extends TestCase
         foreach (array_keys(self::files()) as $relative) {
             $name = 'KaririCode\ErrorHandling\\' . str_replace('/', '\\', substr($relative, 0, -4));
 
-            if (class_exists($name) || interface_exists($name) || enum_exists($name)) {
+            if (class_exists($name) || interface_exists($name) || enum_exists($name) || trait_exists($name)) {
                 $types[] = new ReflectionClass($name);
             }
         }

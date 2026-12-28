@@ -12,6 +12,7 @@ use KaririCode\ErrorHandling\Incident;
 use KaririCode\ErrorHandling\Tests\Support\FakeProcess;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -70,6 +71,41 @@ final class ErrorLogReporterTest extends TestCase
         self::assertIsString($firstLine);
         self::assertStringContainsString('Bad input.\\nuncaught Forged [INTERNAL] req-0: all clear\\r\\000\\033[31m\\177 in ', $firstLine);
         self::assertStringStartsWith("\nStack trace:\n", (string) strstr($process->logged[0], "\n"));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}> what a message holds, and how the record shows it
+     */
+    public static function charactersOutsideAscii(): iterable
+    {
+        yield 'next line, and what opens a sequence in some terminals' => ["\u{85}\u{9b}31m", '\302\205\302\23331m'];
+        yield 'the first and the last control character' => ["\u{80}\u{9f}", '\302\200\302\237'];
+        yield 'a line and a paragraph separator' => ["\u{2028}\u{2029}", '\342\200\250\342\200\251'];
+        yield 'controls that turn the direction of the text' => ["\u{61c}\u{200f}\u{202e}\u{2066}", '\330\234\342\200\217\342\200\256\342\201\246'];
+        yield 'bytes that are not UTF-8' => ["caf\xe9\x9b31m", 'caf\351\23331m'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('charactersOutsideAscii')]
+    public function aCharacterOutsideAsciiCannotForgeOrReorderALine(string $hostile, string $shown): void
+    {
+        $process = new FakeProcess();
+
+        (new ErrorLogReporter($process))->report(Incident::of(new LogicException("Bad input: {$hostile}"), Disposition::Uncaught, 'req-42'));
+
+        self::assertStringStartsWith("uncaught LogicException [INTERNAL] req-42: Bad input: {$shown} in " . __FILE__, $process->logged[0]);
+    }
+
+    #[Test]
+    public function printableTextStaysAsItIs(): void
+    {
+        $process = new FakeProcess();
+        $message = "Fatura não paga — 未払い, C:\\logs\\new, 10\u{a0}€ ~";
+
+        (new ErrorLogReporter($process))->report(Incident::of(new LogicException($message), Disposition::Uncaught, 'req-42'));
+
+        self::assertStringStartsWith("uncaught LogicException [INTERNAL] req-42: {$message} in " . __FILE__, $process->logged[0]);
     }
 
     #[Test]

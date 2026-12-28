@@ -29,6 +29,7 @@ imported only by `Core\Reporter\LoggerReporter` and the provider.
 | `Contract\Process` | interface | PHP's process-wide error state (ADR-003) |
 | `Core\Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
 | `Core\Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
+| `Core\Reporter\EscapesControlCharacters` | trait, `@internal` | how both reporters write a text that must stay on its line |
 | `Core\Process\PhpProcess` | final readonly | the only class that calls PHP's error functions |
 | `Provider\ErrorHandlingServiceProvider` | final readonly | binds the net in an application's container (ADR-007) |
 
@@ -105,15 +106,21 @@ console script, installs the net.
 
 `LoggerReporter` logs `{class} ({disposition}), correlation ID
 {correlation_id}` with the context keys `exception` (the Throwable),
-`class`, `disposition`, `category` and `correlation_id`. Its constructor
-loads `Psr\Log\LogLevel`, so that a report at shutdown loads no class.
+`class`, `disposition`, `category` and `correlation_id`. The class name is
+escaped as below: that of an anonymous class holds a NUL byte, at which the
+PHP error log ends a record. The constructor loads `Psr\Log\LogLevel`, so
+that a report at shutdown loads no class.
 
 `ErrorLogReporter` writes one record to the PHP error log:
 `<disposition> <class> [<category>] <correlation ID>: <message> in
 <file>:<line>`, then `Stack trace:` and the trace, then `Caused by <class>:
-<message> in <file>:<line>` for each previous exception. Control
-characters of the messages, class names and file names are escaped with
-`addcslashes()`.
+<message> in <file>:<line>` for each previous exception. In the messages,
+class names and file names, the control characters (U+0000 to U+001F, U+007F
+to U+009F), the line and paragraph separators (U+2028, U+2029) and the
+bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to
+U+2069) are written as the escapes of their bytes that `addcslashes()` gives;
+in a text that is not UTF-8, so is every byte outside printable ASCII. The
+paths in the stack trace are written as PHP gives them.
 
 ## 6. Correlation IDs
 

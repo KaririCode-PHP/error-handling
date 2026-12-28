@@ -478,10 +478,11 @@ The 9 public types are tagged `@api` and covered: within 2.x, a release
 does not remove or rename a type, a public method, a public property, a
 constant or an enum case, and does not change a signature in a way that
 breaks a caller (KaririCode Specification 4.8.1 §32.3). No type is
-`@experimental` or `@internal`. The promise also covers the values of
-`Disposition`, the PSR-3 level `LoggerReporter` gives each one, exit status
-255 and the contract's interfaces that `ErrorHandler` and `Incident`
-implement (ADR-006). It does not cover the wording of the records
+`@experimental`, and only `Core\Reporter\EscapesControlCharacters`, the
+trait that the two reporters share, is `@internal`. The promise also covers
+the values of `Disposition`, the PSR-3 level `LoggerReporter` gives each one,
+exit status 255 and the contract's interfaces that `ErrorHandler` and
+`Incident` implement (ADR-006). It does not cover the wording of the records
 `ErrorLogReporter` and `LoggerReporter` write, the generic texts, which
 kariricode/exception owns, or performance.
 [ADR-005](docs/adr/ADR-005-the-compatibility-promise.md) sets the promise.

@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `ErrorLogReporter` escapes every control character of Unicode, its line and
+  paragraph separators and its bidirectional controls; before, only the control
+  characters of ASCII. A message that held one of the others could change how its
+  record looked in some log viewers and terminals. The update is all you need.
+
 ### Changed
 
 - Allow kariricode/exception 3.x alongside the supported 2.x versions.
@@ -29,6 +36,9 @@ follows [Semantic Versioning](https://semver.org/).
 - `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
   The PHP error log used to cut it after the class name, without the message, the
   correlation ID and the trace.
+- `LoggerReporter` gives the logger the name of an anonymous class without its NUL
+  byte, written as an escape. A logger that ends in the PHP error log lost the rest of
+  the record there, the correlation ID included.
 
 - Adopt signed KaririCode DevKit 1.14.2 and its first-party cognitive complexity rule
   (Specification 4.10.3, §13, E-099), replacing the abandoned dependency without
