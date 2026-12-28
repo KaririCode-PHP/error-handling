@@ -12,8 +12,8 @@ The process-level net: uncaught exceptions, PHP errors and fatal errors, each re
 
 Some failures get past every `catch`: an exception nobody expected, a warning that
 PHP prints and forgets, a memory limit that ends the script. This library is the
-last net of the process. It sends each of them to your log, and gives the caller a
-generic text with an ID that finds the full record.
+last net of the process. It sends each of them to your log, and hands your code a text
+that is safe to show the caller, with an ID that finds the full record.
 
 Use it in the front controller of a web application, in a cron or console script
 that must fail with the right exit status, or in a queue worker that must survive a
@@ -52,7 +52,7 @@ in your format.
 
 | You want to | Use | See |
 |---|---|---|
-| never lose an uncaught exception or a fatal error | the installed net | [What the net does](#what-the-net-does) |
+| have a record of the uncaught exceptions and fatal errors | the installed net | [What the net does](#what-the-net-does) |
 | treat a PHP warning as an exception you can catch | the installed net | [Usage](#usage) |
 | show a customer a safe message with a code to quote | the respond closure | [Usage](#usage) |
 | find the log record of the ID that a customer quotes | correlation IDs | [Correlation IDs](#correlation-ids) |
@@ -99,7 +99,8 @@ logger.
 - **Integrations**, each optional. A service provider for a `kariricode/contract`
   container; `kariricode/runtime`, which installs the net and reports failed requests
   through it; the problem-details middleware of `kariricode/http`.
-  [In an application](#in-an-application)
+  [In an application](#in-an-application),
+  [Edges and worker loops](#edges-and-worker-loops)
 
 ## Requirements
 
