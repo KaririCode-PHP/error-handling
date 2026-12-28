@@ -12,6 +12,12 @@ follows [Semantic Versioning](https://semver.org/).
 - The tests of the security controls under a fault or hostile input are grouped as
   `fail-closed`, and `composer security` runs them.
 
+### Fixed
+
+- `ErrorLogReporter` keeps the whole record of an exception of an anonymous class.
+  The PHP error log used to cut it after the class name, without the message, the
+  correlation ID and the trace.
+
 - Adopt signed KaririCode DevKit 1.14.2 and its first-party cognitive complexity rule
   (Specification 4.10.3, §13, E-099), replacing the abandoned dependency without
   changing the remaining locked tools or existing quality thresholds. No runtime

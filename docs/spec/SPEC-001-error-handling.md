@@ -100,7 +100,8 @@ console script, installs the net.
 `<disposition> <class> [<category>] <correlation ID>: <message> in
 <file>:<line>`, then `Stack trace:` and the trace, then `Caused by <class>:
 <message> in <file>:<line>` for each previous exception. Control
-characters of the messages and file names are escaped with `addcslashes()`.
+characters of the messages, class names and file names are escaped with
+`addcslashes()`.
 
 ## 6. Correlation IDs
 

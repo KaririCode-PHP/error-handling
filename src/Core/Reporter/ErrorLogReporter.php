@@ -20,9 +20,10 @@ use Throwable;
  *
  * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
- * Preconditions: none. A control character in a message or a file name is
- * written as an escape (`\n`, `\r`, `\000`), so a message cannot add a line
- * that reads as another record (CWE-117).
+ * Preconditions: none. A control character in a message, a class name or a
+ * file name is written as an escape (`\n`, `\r`, `\000`), so a message cannot
+ * add a line that reads as another record (CWE-117), and the NUL byte in the
+ * name of an anonymous class cannot end the record early.
  *
  * Thread-safety: immutable.
  *
@@ -61,12 +62,12 @@ final readonly class ErrorLogReporter implements Reporter
     public function report(Incident $incident): void
     {
         $error = $incident->error;
-        $record = $incident->disposition->value . ' ' . $error::class . ' [' . $incident->failure->category->value . '] '
+        $record = $incident->disposition->value . ' ' . self::escaped($error::class) . ' [' . $incident->failure->category->value . '] '
             . $incident->correlationId . ': ' . self::origin($error)
             . "\nStack trace:\n" . $error->getTraceAsString();
 
         for ($cause = $error->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {
-            $record .= "\nCaused by " . $cause::class . ': ' . self::origin($cause);
+            $record .= "\nCaused by " . self::escaped($cause::class) . ': ' . self::origin($cause);
         }
 
         $this->process->log($record);

@@ -87,6 +87,23 @@ final class ErrorLogReporterTest extends TestCase
         );
     }
 
+    /** The name of an anonymous class holds a NUL byte, at which error_log() ends the record. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theRecordOfAnAnonymousClassKeepsItsIdAndMessage(): void
+    {
+        $process = new FakeProcess();
+        $cause = new class ('The replica is gone.') extends RuntimeException {};
+        $error = new class ('Ledger 7 has no owner.', 0, $cause) extends LogicException {};
+
+        (new ErrorLogReporter($process))->report(Incident::of($error, Disposition::Uncaught, 'req-42'));
+
+        self::assertStringNotContainsString("\0", $process->logged[0]);
+        self::assertStringStartsWith('uncaught LogicException@anonymous\\000', $process->logged[0]);
+        self::assertStringContainsString(' [INTERNAL] req-42: Ledger 7 has no owner. in ', $process->logged[0]);
+        self::assertStringContainsString("\nCaused by RuntimeException@anonymous\\000", $process->logged[0]);
+    }
+
     #[Test]
     public function byDefaultTheRecordGoesToThePhpErrorLog(): void
     {
