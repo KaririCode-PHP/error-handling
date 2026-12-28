@@ -45,7 +45,7 @@ decision 6).
 - PHP ^8.4
 - `kariricode/contract` ^2.15, for the error-handling port that
   `ErrorHandler` and `Incident` implement (ADR-006)
-- `kariricode/exception` ^2.1, for the classification of a failure
+- `kariricode/exception` ^2.1 || ^3.0, for the classification of a failure
 - `psr/log` ^3.0, the interface only; `LoggerReporter` uses it
 
 ## Installation
@@ -397,7 +397,7 @@ kariricode/exception owns, or performance.
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`, ADR-004): `devkit.php` pins them, `devkit.lock` locks what they
 install, and they run the configs committed at the root. Install kcode
-1.14.0 once, on PHP 8.4, then:
+1.14.2 once, on PHP 8.4, then:
 
 ```bash
 composer install

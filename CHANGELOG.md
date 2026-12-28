@@ -8,8 +8,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
-  (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
+- Allow kariricode/exception 3.x alongside the supported 2.x versions.
+
+- Adopt signed KaririCode DevKit 1.14.2 and its first-party cognitive complexity rule
+  (Specification 4.10.3, §13, E-099), replacing the abandoned dependency without
   changing the remaining locked tools or existing quality thresholds. No runtime
   changes.
 
@@ -107,7 +109,7 @@ names and their code, and only their namespaces change.
 
 ### Changed
 
-- Requires kariricode/contract `^2.15`, which kariricode/exception already
+- Requires kariricode/contract `^2.1 || ^3.05`, which kariricode/exception already
   brought; `composer.lock` resolves it at 2.15.0.
 - The compatibility promise covers the two interfaces of the port (ADR-005,
   ADR-006).
