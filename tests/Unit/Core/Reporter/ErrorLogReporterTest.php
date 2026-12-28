@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ErrorHandling\Tests\Unit\Core\Reporter;
 
+use ErrorException;
 use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
 use KaririCode\ErrorHandling\Disposition;
@@ -11,6 +12,7 @@ use KaririCode\ErrorHandling\Incident;
 use KaririCode\ErrorHandling\Tests\Support\FakeProcess;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -56,6 +58,7 @@ final class ErrorLogReporterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aControlCharacterCannotForgeALine(): void
     {
         $process = new FakeProcess();
@@ -67,6 +70,21 @@ final class ErrorLogReporterTest extends TestCase
         self::assertIsString($firstLine);
         self::assertStringContainsString('Bad input.\\nuncaught Forged [INTERNAL] req-0: all clear\\r\\000\\033[31m\\177 in ', $firstLine);
         self::assertStringStartsWith("\nStack trace:\n", (string) strstr($process->logged[0], "\n"));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aControlCharacterInAFileNameCannotForgeALine(): void
+    {
+        $process = new FakeProcess();
+        $error = new ErrorException('Bad input.', 0, E_ERROR, "/app/upload\nuncaught Forged\x1b[31m.php", 7);
+
+        (new ErrorLogReporter($process))->report(Incident::of($error, Disposition::Fatal, 'req-42'));
+
+        self::assertStringStartsWith(
+            "fatal ErrorException [INTERNAL] req-42: Bad input. in /app/upload\\nuncaught Forged\\033[31m.php:7\nStack trace:\n",
+            $process->logged[0],
+        );
     }
 
     #[Test]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ErrorHandling\Tests\Integration\Process;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -21,6 +22,7 @@ final class InstalledNetTest extends TestCase
     private const string ANSWER = "The server could not complete the request. Correlation ID: req-42\n";
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUncaughtThrowableIsReportedOnceAnsweredWithoutItsMessageAndEndsWithStatus255(): void
     {
         [$status, $reports, $answer] = self::scenario('uncaught');
@@ -31,6 +33,7 @@ final class InstalledNetTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aWarningIsThrownAndEndsTheProcessLikeAnyUncaughtThrowable(): void
     {
         [$status, $reports, $answer] = self::scenario('warning');
@@ -59,6 +62,7 @@ final class InstalledNetTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aMemoryExhaustionIsReportedAsFatalAtShutdownAndAnswered(): void
     {
         [$status, $reports, $answer] = self::scenario('memory');

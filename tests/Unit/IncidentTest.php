@@ -11,6 +11,7 @@ use KaririCode\Exception\Category;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -52,6 +53,7 @@ final class IncidentTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('unsafeIds')]
     public function anUnsafeOrMissingIdIsReplacedByANewOne(?string $id): void
     {

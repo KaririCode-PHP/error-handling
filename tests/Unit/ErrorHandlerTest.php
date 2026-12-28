@@ -17,6 +17,7 @@ use KaririCode\ErrorHandling\Tests\Support\Terminated;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -125,6 +126,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255(): void
     {
         $this->handler()->install();
@@ -248,6 +250,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('fatalErrors')]
     public function aFatalErrorIsReportedAndAnsweredAtShutdown(int $type): void
     {
@@ -362,6 +365,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('correlationsThatGiveNoUsableId')]
     public function withoutAUsableIdTheIncidentGetsANewOne(\Closure $correlate): void
     {
@@ -372,6 +376,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function whenTheReporterFailsTheIncidentAndThatFailureGoToThePhpErrorLog(): void
     {
         $this->reporter = new RecordingReporter(static function (): void {
@@ -387,6 +392,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function whenThePhpErrorLogFailsTooTheHandlerStillReturns(): void
     {
         $this->reporter = new RecordingReporter(static function (): void {
@@ -437,6 +443,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRespondClosureThatFailsHasItsFailureReportedUnderTheSameId(): void
     {
         $calls = 0;

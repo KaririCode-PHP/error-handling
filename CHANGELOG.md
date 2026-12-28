@@ -9,6 +9,8 @@ follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Allow kariricode/exception 3.x alongside the supported 2.x versions.
+- The tests of the security controls under a fault or hostile input are grouped as
+  `fail-closed`, and `composer security` runs them.
 
 - Adopt signed KaririCode DevKit 1.14.2 and its first-party cognitive complexity rule
   (Specification 4.10.3, §13, E-099), replacing the abandoned dependency without
