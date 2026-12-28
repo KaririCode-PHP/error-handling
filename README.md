@@ -10,18 +10,20 @@
 
 The process-level net: uncaught exceptions, PHP errors and fatal errors, each reported once with a correlation ID.
 
-Installed once, at the top of the front controller or the console script,
-it takes what no edge caught. It reports each failure to a PSR-3 logger or
-to the PHP error log, and answers it through a closure you give, with the
-generic text a caller may read and the correlation ID. It encodes no
-protocol: the HTTP, gRPC, GraphQL, WebSocket, SSE and console packages of
-KaririCode answer the failures that reach their edges, and this package
-takes the rest
-([KaririCode Specification ADR-001](https://github.com/KaririCode-PHP/specification/blob/main/adr/ADR-001-protocol-agnostic-error-model.md),
-decision 6).
+Some failures get past every `catch`: an exception nobody expected, a warning that
+PHP prints and forgets, a memory limit that ends the script. This library is the
+last net of the process. It sends each of them to your log, and gives the caller a
+generic text with an ID that finds the full record.
+
+Use it in the front controller of a web application, in a cron or console script
+that must fail with the right exit status, or in a queue worker that must survive a
+bad job. It works in any PHP 8.4 process, with no framework and no service: without a
+logger, it writes to the PHP error log.
 
 ## Contents
 
+- [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -39,6 +41,65 @@ decision 6).
 - [Contributing](#contributing)
 - [Changelog](#changelog)
 - [License](#license)
+
+## Overview
+
+You install one handler at the start of the process. From then on a PHP warning is
+an exception thrown where it happened, and what nothing catches becomes an incident:
+the failure, a text the caller may read, a correlation ID, and what became of it. A
+reporter you choose receives the incident once. A closure you give answers the caller
+in your format.
+
+| You want to | Use | See |
+|---|---|---|
+| never lose an uncaught exception or a fatal error | the installed net | [What the net does](#what-the-net-does) |
+| treat a PHP warning as an exception you can catch | the installed net | [Usage](#usage) |
+| show a customer a safe message with a code to quote | the respond closure | [Usage](#usage) |
+| find the log record of the ID that a customer quotes | correlation IDs | [Correlation IDs](#correlation-ids) |
+| keep a worker running after a failed job | `handle()` in the loop | [Edges and worker loops](#edges-and-worker-loops) |
+| log once a failure that your HTTP layer already answered | `report()` at the edge | [Reporting once](#reporting-once) |
+| list the deprecated calls your code still makes | one report for each file and line | [What the net does](#what-the-net-does) |
+
+**Boundaries.** The library knows no protocol: your closure writes the HTTP body or
+the line on stderr. It renders no debug page, sends nothing to an external tracker by
+itself and does not retry. The text the caller reads comes from
+[`kariricode/exception`](https://github.com/KaririCode-PHP/exception), which
+classifies the failure. The HTTP, gRPC, GraphQL, WebSocket, SSE and console packages
+of KaririCode answer the failures that reach their own edges, and this one takes the
+rest
+([Specification ADR-001](https://github.com/KaririCode-PHP/specification/blob/main/adr/ADR-001-protocol-agnostic-error-model.md),
+decision 6). For log files, formats and redaction, give it a logger of
+[`kariricode/logging`](https://github.com/KaririCode-PHP/logging) or any other PSR-3
+logger.
+
+## Features
+
+- **What it catches.** Uncaught exceptions; warnings, notices and user errors, thrown
+  as `ErrorException`; deprecations, reported while the code goes on; fatal errors, at
+  shutdown. It respects `@` and `error_reporting`.
+  [What the net does](#what-the-net-does)
+- **Where incidents go.** A PSR-3 logger, at a level for each kind of incident; the PHP
+  error log, the default and the fallback when your reporter fails; or your own
+  reporter, for an error tracker. [Usage](#usage),
+  [Reporting once](#reporting-once)
+- **What the caller reads.** A generic text for a fault of the server, and the
+  exception's own text only for a failure the caller can correct. You choose the
+  format. [Usage](#usage)
+- **Correlation.** Your request or trace ID when it is safe to log, or a new random
+  one. [Correlation IDs](#correlation-ids)
+- **One report for each failure**, also when the same exception reaches the net by
+  several ways. [Reporting once](#reporting-once)
+- **Exit status.** A script that dies ends with 255, so a shell, cron or CI sees the
+  failure. [What the net does](#what-the-net-does)
+- **Workers and edges.** One method for a loop that must go on, another for an edge
+  that already answered. [Edges and worker loops](#edges-and-worker-loops)
+- **Install and uninstall.** The handlers can be removed, and the PHP process sits
+  behind an interface, so a test can check the net without ending its own process.
+  [ADR-003](docs/adr/ADR-003-the-process-seam.md)
+- **Integrations**, each optional. A service provider for a `kariricode/contract`
+  container; `kariricode/runtime`, which installs the net and reports failed requests
+  through it; the problem-details middleware of `kariricode/http`.
+  [In an application](#in-an-application)
 
 ## Requirements
 
@@ -60,6 +121,12 @@ Install the net, and a PHP warning becomes an exception; a failure handed
 over is reported once and answered with the text a caller may read:
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
@@ -338,6 +405,14 @@ declared one.
 
 ## Limits
 
+- "Once" is for one exception object: an exception that wraps a failure already
+  reported is another failure, with a report and possibly an ID of its own
+  (ADR-002).
+- The reporter receives the exception's message and its stack trace as they are.
+  A secret in either one reaches the log: redact in your logger, and keep
+  `zend.exception_ignore_args` on in production.
+- A process killed from outside, such as by `SIGKILL` or the kernel's memory killer,
+  runs no handler and leaves no incident.
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
   SAPI the closure must check `headers_sent()`: a status already sent
   cannot change.
@@ -363,10 +438,7 @@ declared one.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
-ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record,
-measured on the CI run of the revision, is
-[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
@@ -396,8 +468,9 @@ kariricode/exception owns, or performance.
 
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`, ADR-004): `devkit.php` pins them, `devkit.lock` locks what they
-install, and they run the configs committed at the root. Install kcode
-1.14.2 once, on PHP 8.4, then:
+install, and they run the configs committed at the root. Install once, on PHP
+8.4, the release that [ci.yml](.github/workflows/ci.yml) pins by version and
+SHA-256, then:
 
 ```bash
 composer install
