@@ -28,6 +28,10 @@ use KaririCode\Grpc\Core\Server\ServiceRegistry;
 use KaririCode\Grpc\Enum\StatusCode;
 use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\Http\Core\Middleware\ProblemDetailsMiddleware;
+use KaririCode\Runtime\Core\Http\HttpMessageFactory;
+use KaririCode\Runtime\Core\Lifecycle\RequestCycle;
+use KaririCode\Runtime\Core\Lifecycle\WorkerLifecycle;
+use KaririCode\Runtime\Core\Sandbox\RequestSandbox;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -146,3 +150,26 @@ verify($result->status->code === StatusCode::Internal && $result->message === ''
 verify(count($sink->records) === 2 && $result->status->message === $sink->records[1]->failure->message, 'gRPC report');
 verify(!str_contains($result->status->message, 'PRIVATE') && $result->status->details === [], 'gRPC projection');
 echo "PASS HTTP middleware and gRPC unary dispatch\n";
+
+// One worker, two failures, no incoming IDs. The reporter owns both generated IDs.
+$lifecycle = new WorkerLifecycle();
+$lifecycle->useErrorHandler($handler);
+$cycle = new RequestCycle(new RequestSandbox(), $lifecycle);
+$factory = new HttpMessageFactory();
+$answers = [];
+foreach (['first', 'second'] as $operation) {
+    $cycle->runWithCorrelation(
+        static fn() => throw new RuntimeException($operation),
+        static function (?string $id) use ($factory, &$answers): void {
+            $answers[] = $factory->serverErrorResponse($id);
+        },
+    );
+}
+verify(count($sink->records) === 4 && count($answers) === 2, 'one report per failed request');
+foreach ($answers as $index => $answer) {
+    $expected = $sink->records[2 + $index]->correlationId;
+    verify($answer->getHeader('X-Correlation-ID') === [$expected], 'Runtime must quote the reported ID');
+    verify($answer->getStatusCode() === 500 && (string) $answer->getBody() === '{"error":"Internal Server Error"}', 'stable body');
+}
+verify($answers[0]->getHeader('X-Correlation-ID') !== $answers[1]->getHeader('X-Correlation-ID'), 'worker ID isolation');
+echo "PASS Runtime incident correlation across consecutive failures\n";

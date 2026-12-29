@@ -34,12 +34,14 @@ The full mode also requires PDO SQLite and ext-tokenizer. Composer 2.11.4 resolv
 
 ## Runtime and DI
 
+The [Runtime candidate](https://github.com/KaririCode-PHP/runtime/commit/62a4c57caa1f18200950ad137c4ea8855cfd4681) passes a generated incident ID to the response factory. The Composer check sends two failures through the same RequestCycle and compares each X-Correlation-ID header with its matching ErrorHandling record. The JSON body remains unchanged.
+
 With the pinned Runtime and DependencyInjection candidates, five PHP CLI subprocesses run the actual PhpFpmDriver through RuntimeFactory. Each checks the failure metric, HTTP status, exact emitted bytes and the number of PSR-3 error records. The driver runs against PHP superglobals. No FPM server or socket is required.
 
 | Case | Required observation |
 |---|---|
 | optional | Without registering ErrorHandlingServiceProvider, the runtime logs once and emits a generic 500. The package is still installed. |
-| failed | The provider binds the Contract port and concrete singleton to the same instance. The log quotes the operation ID. The generic runtime body still omits it. |
+| failed | The provider binds the Contract port and concrete singleton to the same instance. The log quotes the operation ID. The header carries it outside the generic body. The CLI subprocess checks the body and log, while the PSR-7 check verifies the header. |
 | rethrow | A boundary reports and rethrows the same object. The runtime records one failed request and no duplicate incident. |
 | buffered | Before commitment the driver discards stray private output and emits a generic 500. |
 | committed | After explicitly flushing an event and checking headers_sent(), the status stays 200 and no second body appears. |

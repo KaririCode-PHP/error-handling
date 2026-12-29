@@ -21,7 +21,7 @@ Status: executable candidate evidence below. Admission pending.
 
 ## Evidence on the Exception 3 candidate
 
-S01–S02 passed in the unit suite. [The executable experiment](../../tools/universal/README.md) covers S03–S04 at the HTTP encoder, S05 through Console subprocesses and S06 at unary dispatch. The Composer mode also executes S04 through HTTP middleware. S07 checks overlapping Fibers, warning conversion and fatal shutdown. S08 exercises a throwing reporter. RuntimeFactory and the real DI provider also exercise a generic 500, deduplication after rethrow, and an optional-provider control. Runtime still omits correlation from its own generic body. Framework boot and gRPC wire metadata remain open.
+S01–S02 passed in the unit suite. [The executable experiment](../../tools/universal/README.md) covers S03–S04 at the HTTP encoder, S05 through Console subprocesses and S06 at unary dispatch. The Composer mode also executes S04 through HTTP middleware. S07 checks overlapping Fibers, warning conversion and fatal shutdown. S08 exercises a throwing reporter. RuntimeFactory and the real DI provider also exercise a generic 500, deduplication after rethrow, and an optional-provider control. The Runtime candidate returns X-Correlation-ID with the unchanged generic body. Two consecutive failures must match their own reported IDs. Framework boot and gRPC wire metadata remain open.
 
 | ID | Executed evidence | Still open |
 |---|---|---|
@@ -32,6 +32,6 @@ S01–S02 passed in the unit suite. [The executable experiment](../../tools/univ
 | S13 | recovery.php prevents another scope from recovering or replaying a receipt | Tenancy authorization, diagnostics and log isolation |
 | S14 | No AI execution claim | MCP and AI Platform policy integration |
 
-The Composer experiment uses Runtime 9a3cc49 and DependencyInjection c5bef5b from their upgrade branches, plus Idempotency 3b36c34. Both Framework and Queue still declare Exception ^2.1 on main and build/devkit-1.14.0 at inspection. Recheck those manifests before extending the graph. Do not override their constraints.
+The Composer experiment uses Runtime 62a4c57 from feat/incident-correlation and DependencyInjection c5bef5b from its upgrade branch, plus Idempotency 3b36c34. Both Framework and Queue still declare Exception ^2.1 on main and build/devkit-1.14.0 at inspection. Recheck those manifests before extending the graph. Do not override their constraints.
 
 See [the migration inventory](EXCEPTION-3-BASELINE.md) for package constraints. Admission still requires the complete DevKit profile.
