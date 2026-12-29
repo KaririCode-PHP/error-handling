@@ -154,8 +154,8 @@ function interleave(bool $shared): int
     return count($process->logged);
 }
 
-printf("shared fallback=%d scoped fallback=%d\n", interleave(true), $scoped = interleave(false));
-check($scoped === 0, 'independent delivery');
+printf("shared fallback=%d scoped fallback=%d\n", $shared = interleave(true), $scoped = interleave(false));
+check($shared === 0 && $scoped === 0, 'independent delivery');
 
 // Keep the same Throwable alive across two operations to distinguish identity from correlation.
 $sharedError = new RuntimeException('PRIVATE');

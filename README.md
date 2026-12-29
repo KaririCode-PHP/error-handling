@@ -460,9 +460,11 @@ declared one.
   legacy code still raises notices (ADR-001).
 - A deprecation is reported once for each place for the life of the
   handler; a long-running worker reports it once per process (ADR-002).
-- While a reporter runs, the net leaves PHP errors to PHP and sends other
-  incidents to the PHP error log. A reporter that suspends a Fiber keeps the net
-  in that state for the other Fibers (ADR-002).
+- Inside a reporter, the net leaves PHP errors to PHP and sends nested
+  incidents to the PHP error log on the same execution stack. Other Fibers
+  and the main stack can report independently. A reporter that suspends
+  must tolerate overlapping calls. Use operation-local correlation and
+  distinct exceptions for unrelated operations (proposed ADR-009).
 - An incident that the reporter already sent can stand in the PHP error log too,
   under the same correlation ID: when the reporter then calls `exit`, when a child
   process that it forked ends inside it, and when the script ends while its Fiber

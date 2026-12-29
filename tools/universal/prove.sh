@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+downloaded=no
 if [ -z "${KARIRI_SOURCES:-}" ]; then
     KARIRI_SOURCES=$(mktemp -d)
+    downloaded=yes
     trap 'rm -rf "$KARIRI_SOURCES"' EXIT
     export KARIRI_SOURCES
     while read -r repo sha; do
@@ -21,3 +23,25 @@ while read -r repo sha; do
 done < sources.lock
 php policy.php ../.. "$KARIRI_SOURCES/http" "$KARIRI_SOURCES/console" "$KARIRI_SOURCES/grpc"
 php run.php
+
+if [ -n "${COMPOSER_PHAR:-}" ]; then
+    graph=$(mktemp -d)
+    trap 'rm -rf "$graph"; if [ "$downloaded" = yes ]; then rm -rf "$KARIRI_SOURCES"; fi' EXIT
+    php graph.php > "$graph/composer.json"
+    COMPOSER_DISABLE_NETWORK=1 php "$COMPOSER_PHAR" update --working-dir="$graph" --no-plugins --no-scripts --no-interaction --no-progress
+    php policy.php "$graph"
+    php boundaries.php "$graph/vendor/autoload.php"
+    for mode in conventional sysexits; do
+        expected=1
+        if [ "$mode" = sysexits ]; then expected=70; fi
+        status=0
+        rm -f "$graph/id"
+        php boundaries.php "$graph/vendor/autoload.php" "$mode" "$graph/id" >"$graph/out" 2>"$graph/err" || status=$?
+        test "$status" -eq "$expected" && test ! -s "$graph/out" && test -s "$graph/id" || {
+            echo "Unexpected $mode output or status $status" >&2
+            exit 1
+        }
+        printf 'Command failed [%s]\n' "$(cat "$graph/id")" | cmp - "$graph/err"
+        echo "PASS CLI $mode exit $status, stderr matches incident"
+    done
+fi

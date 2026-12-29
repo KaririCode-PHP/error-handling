@@ -6,23 +6,37 @@ From a source checkout, run with PHP 8.4 CLI (ctype and mbstring), Git and netwo
 sh tools/universal/prove.sh
 ```
 
-For an offline run, set KARIRI_SOURCES to an absolute directory containing clean checkouts named after the repositories in [sources.lock](sources.lock). The script checks each revision. It exits nonzero on a pin mismatch, a policy violation or a failed invariant. No production autoloader, lockfile or global handler is modified. The script uses an isolated source loader because some pins are unreleased. It does not prove Composer solvability.
+For an offline run, set KARIRI_SOURCES to an absolute directory containing clean checkouts named after the repositories in [sources.lock](sources.lock). The script checks each revision. It exits nonzero on a pin mismatch, a policy violation or a failed invariant. No production autoloader, lockfile or global handler is modified. The script uses an isolated source loader because some pins are unreleased. For Composer resolution and real dispatch, use the additional mode below.
 
 ## What passed on 2026-12-28
 
-ErrorHandling source from PR #9 at 5ae1ccd930a37318893c69999c9fb90a6f1ec6b5, Exception v3.0.1, Contract v2.17.4, HTTP v6.3.0, Console 6268f5c and gRPC 0eaff0d. Expectations follow [ADR-001](https://github.com/KaririCode-PHP/specification/blob/21e853c/adr/ADR-001-protocol-agnostic-error-model.md).
+ErrorHandling candidate based on PR #9 at 5ae1ccd930a37318893c69999c9fb90a6f1ec6b5, Exception v3.0.1, Contract v2.17.4, HTTP v6.3.0, Console 6268f5c and gRPC 0eaff0d. Expectations follow [ADR-001](https://github.com/KaririCode-PHP/specification/blob/21e853c/adr/ADR-001-protocol-agnostic-error-model.md).
 
 - All twelve categories produced the expected ProblemDetails response, gRPC Status, conventional exit and opt-in sysexit. Runtime changes from 500 to 503 with a known delay. Validation and quota results carry no Throwable.
 - Each server failure used one concrete Incident across projections. Repeated reporting returned the same instance. Internal diagnostic sentinels stayed out of public fields. The CLI policy re-evaluates Category from the Throwable. No assertion of single classification across unrelated packages.
 - The reporter and correlation provider threw. The original incident survived and two fallback records were captured. A throwing clientMessage produced a generic internal failure.
-- In the overlapping Fiber control, both IDs were correct, yet one of two deliveries took the process fallback. The delivery guard is shared. Independent uninstalled handlers yielded zero fallback deliveries. The control is observational so future fixes can change it. The isolated case is mandatory.
+- In the overlapping Fiber control, both IDs were correct, yet one of two deliveries took the process fallback. The delivery guard is shared. Independent uninstalled handlers yielded zero fallback deliveries. The candidate now requires zero diversions in both cases. Three tests failed on the original guard and passed after isolating it, including warning conversion and recovery of two suspended deliveries after a fatal error.
 - The same Throwable supplied to separate handlers produced two correctly correlated reports. A non-retaining reporter saw 1,000 unique errors. After explicit cycle collection zero keys were alive with the handler still present, and zero after teardown on PHP 8.4.29. This says nothing about peak memory, other PHP releases or reporters retaining incidents.
 
-The experiment compares alternative projections in memory. A real operation chooses one transport. No socket, gRPC trailers, CLI subprocess, middleware integration, provider registration or Framework boot is implied. The proof does not install a second process net. The existing Contract Incident exposes only correlation. Passing a concrete Failure through a generic port remains an open integration decision.
+## Composer and boundary checks
+
+Run from the repository root with the absolute path to a Composer PHAR.
+
+```sh
+COMPOSER_PHAR=/absolute/path/composer.phar sh tools/universal/prove.sh
+```
+
+Composer 2.11.4 resolved 15 packages in a temporary project using local path repositories and the source pins. Release versions are matched by commit against the gRPC and Console locks. ErrorHandling, Console and gRPC are development candidates. Resolution runs offline after source acquisition. No production manifest changes or Packagist release availability are implied.
+
+- HTTP runs ProblemDetailsMiddleware against a throwing PSR-15 handler. A fresh RequestReport per request forwards the returned port correlation into the 500 body. The middleware and handler still classify independently.
+- UnaryHandler dispatches a registered gRPC service. An internal failure yields one report, an empty payload and generic INTERNAL status. Network framing and trailers remain outside the test.
+- Two PHP subprocesses execute Console Application with PublicCommandErrors. They assert exit 1 and 70 respectively, empty stdout and an exact stderr line containing the ID seen by the reporter. The middleware handles command execution only. Standard Console diagnostics can include original messages. This experiment does not change Console defaults or cover parsing and startup errors.
+
+Provider registration and Framework boot remain open. The proof does not install a second process net. The existing Contract Incident exposes only correlation. Passing a concrete Failure through a generic port remains an open integration decision.
 
 ## Validation boundary
 
-Local PHPUnit 11.5.56 ran 140 tests with 337 assertions on PHP 8.4.29. The local runner used a temporary autoload bridge for source checkouts and nikic/php-parser 95d3450 from devkit.lock. The pinned DevKit 1.15.0 matched the workflow SHA-256 and spec:check passed eight checks against Specification 4.11.0 RC. This evidence does not substitute for the complete admission profile on CI.
+Local PHPUnit 11.5.56 ran 143 tests with 345 assertions on PHP 8.4.29. The final suite ran via kcode test in a separate clean export using composer.lock and devkit.lock. Style, complexity (51 methods), documentation and PHPStan max passed. Psalm level 1 passed with --threads=1 because the parallel worker IPC socket was unavailable. The pinned DevKit 1.15.0 matched the workflow SHA-256 and spec:check passed eight checks against Specification 4.11.0 RC. This evidence does not substitute for the complete admission profile on CI.
 
 ## Migration check
 

@@ -19,6 +19,8 @@ use KaririCode\ErrorHandling\Incident;
  * little memory left: it records the incident and starts no other work.
  *
  * Thread-safety: the handler calls it from the thread of the process.
+ * If report() suspends, another Fiber may enter the same reporter before
+ * it resumes. Keep state local to each call and do not start new work.
  *
  * Side effects: the implementation's; it writes the incident somewhere.
  *

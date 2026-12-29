@@ -51,7 +51,7 @@ PHP no room to call the shutdown function: nothing is reported then.
 | A PHP error, not a deprecation, that `error_reporting()` lets through | throws `ErrorException` (code 0, the severity, file and line) where it was raised | — | — | goes on if the code catches it |
 | A deprecation that `error_reporting()` lets through | reports it the first time its file and line raise it; returns `true` | `deprecated` | no | goes on |
 | An error that `error_reporting()` silences (the ini level, `@`) | returns `false`: PHP handles it | — | — | goes on |
-| An error raised while a reporter runs | returns `false`: PHP handles it | — | — | goes on |
+| An error raised on the stack running a reporter | returns `false`: PHP handles it | — | — | goes on |
 | A fatal error: `error_get_last()` holds `E_ERROR`, `E_PARSE`, `E_CORE_ERROR` or `E_COMPILE_ERROR` at shutdown | frees the reserve, reports it as an `ErrorException`, answers it | `fatal` | yes | ends with PHP's status, 255 |
 
 The status 500 is what PHP gives when no handler is installed and
@@ -93,9 +93,11 @@ console script, installs the net.
 - The reporter is called inside a guard. A Throwable the reporter throws
   sends the incident and that failure, under the same correlation ID, to
   `ErrorLogReporter`; a failure of the error log itself is dropped. An
-  incident created while the reporter runs goes to the error log directly.
-  The guard is one for the process: a reporter that suspends a Fiber holds it
-  for the other Fibers too.
+  incident created recursively on that stack goes to the error log directly.
+  Proposed amendment under ADR-009 for the next major: each Fiber and the
+  main stack have separate guards. A fatal error during any active delivery
+  goes straight to fallback, followed by all pending deliveries. The shared
+  handler still deduplicates a Throwable across stacks.
 - A reporter that ends the process, by a fatal error or by `exit`, never
   comes back from the guard. The shutdown check finds its incident there and
   sends it to `ErrorLogReporter`, after it reported and answered the fatal

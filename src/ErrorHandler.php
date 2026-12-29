@@ -6,6 +6,7 @@ namespace KaririCode\ErrorHandling;
 
 use Closure;
 use ErrorException;
+use Fiber;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
@@ -51,7 +52,9 @@ use WeakMap;
  * correlate closure returns the ID of the current request or trace; when it
  * returns anything but a safe ID, or throws, the incident gets a new one.
  *
- * Thread-safety: one per process, used from its thread.
+ * Thread-safety: one per process, used from its thread. Reporter recursion
+ * is guarded per Fiber and separately on the main stack. The correlation
+ * provider must resolve the current operation on each call.
  *
  * Side effects: install() and uninstall() change PHP's error and exception
  * handlers and register a shutdown function. The handlers report through
@@ -124,8 +127,8 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private bool $shutdownRegistered = false;
 
-    /** The incident the reporter is working on; at shutdown, one that the reporter never finished */
-    private ?Incident $delivering = null;
+    /** @var WeakMap<object, Incident> Active deliveries keyed by Fiber, or this handler for the main stack. */
+    private WeakMap $delivering;
 
     /** @var list<stdClass|string> */
     private array $reserved = [];
@@ -146,6 +149,9 @@ final class ErrorHandler implements ErrorHandlerContract
         /** @var WeakMap<Throwable, Incident> $incidents PHP cannot write the type arguments of `new WeakMap()` (E-077) */
         $incidents = new WeakMap();
         $this->incidents = $incidents;
+        /** @var WeakMap<object, Incident> $delivering */
+        $delivering = new WeakMap();
+        $this->delivering = $delivering;
     }
 
     /** Stacks the error and exception handlers on PHP's and registers the shutdown check; again, it does nothing. */
@@ -206,7 +212,7 @@ final class ErrorHandler implements ErrorHandlerContract
     private function onError(int $severity, string $message, string $file, int $line): bool
     {
         // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
-        if ($this->delivering !== null || ($this->process->errorReporting() & $severity) === 0) {
+        if (isset($this->delivering[Fiber::getCurrent() ?? $this]) || ($this->process->errorReporting() & $severity) === 0) {
             return false;
         }
 
@@ -236,8 +242,8 @@ final class ErrorHandler implements ErrorHandlerContract
         }
 
         // Last, because its record may be what exhausted the memory
-        if ($this->delivering !== null) {
-            $this->fallBack($this->delivering);
+        foreach ($this->delivering as $pending) {
+            $this->fallBack($pending);
         }
     }
 
@@ -278,20 +284,22 @@ final class ErrorHandler implements ErrorHandlerContract
     private function deliver(Incident $incident): void
     {
         // A reporter that reports from inside report() reaches the PHP error log, not itself
-        if ($this->delivering !== null) {
+        $stack = Fiber::getCurrent() ?? $this;
+        // Shutdown can run on the main stack after a reporter stopped in a Fiber.
+        if (isset($this->delivering[$stack]) || ($incident->disposition === Disposition::Fatal && count($this->delivering) > 0)) {
             $this->fallBack($incident);
 
             return;
         }
 
-        $this->delivering = $incident;
+        $this->delivering[$stack] = $incident;
 
         try {
             $this->reporter->report($incident);
         } catch (Throwable $failure) {
             $this->fallBack($incident, Incident::of(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId));
         } finally {
-            $this->delivering = null;
+            unset($this->delivering[$stack]);
         }
     }
 

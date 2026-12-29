@@ -5,3 +5,10 @@ KaririCode-PHP/grpc 0eaff0ddcf15a2a41f7e521db850ff85e42ceb0e
 KaririCode-PHP/console 6268f5c551341fe0f342fc2dab283f9bc166c757
 php-fig/http-message 402d35bcb92c70c026d1a6a9883f06b2ead23d71
 php-fig/log f16e1d5863e37f8d8c2a01719f5b34baa2b714d3
+php-fig/clock e41a24703d4560fd0acb709162f73b8adfc3aa0d
+php-fig/http-client bb5906edc1c324c9a05aa0873d40117941e5fa90
+php-fig/http-factory 2b4765fddfe3b508ac62f829e852b1501d3f6e8a
+php-fig/http-server-handler 84c4fb66179be4caaf8e97bd239203245302e7d4
+php-fig/http-server-middleware c1481f747daaa6a0782775cd6a8c26a1bf4a3829
+php-fig/event-dispatcher dbefd12671e8a14ec7f180cab83036ed26714bb0
+KaririCode-PHP/router bddcd94aaf77b971229e1cf8ae008ab554f694ad

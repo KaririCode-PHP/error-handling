@@ -11,13 +11,13 @@ Ecosystem Specification ADR-001 decisions 1–6 require classify once, encode pe
 
 1. Preserve the process net and existing public API. Reuse Exception classification and Contract ports; do not introduce a second taxonomy.
 2. Use the concrete Incident only at a composition root that already knows ErrorHandling. The Contract port guarantees correlation only. A portable edge MUST NOT assume an additional property. Defer an additive port until an independent adapter needs it.
-3. A process installs one net. A concurrent operation with a suspending reporter owns a separate, uninstalled handler. All boundaries of that operation share it. Release it when the operation ends. The process net remains the last resort. This is a proposed composition rule, not a change to the provider.
+3. A process installs one net. Guard recursive reporting and PHP error handling on the current Fiber or main stack. Keep the incident cache per handler. Use distinct operations with their own uninstalled handlers when the same Throwable may cross operation boundaries. All edges of one operation share its handler. No provider change.
 4. Preserve reporting identity within a handler. The edge owns terminal output and response commitment. The queue owns retry and acknowledgement. Retain conventional CLI exits, opt-in sysexits and uncaught process status 255.
 5. Apply the [Exception baseline](../quality/EXCEPTION-3-BASELINE.md) to every consumer. Use the candidate from PR #9 for this experiment.
 
 ## Consequences
 
-A reporter suspending on one Fiber can divert an unrelated report to fallback on a shared handler. The [experiment](../../tools/universal/README.md) isolates delivery without changing the process hooks or adding a runtime dependency. It costs a handler per active operation that needs reporting. A shared downstream reporter must itself tolerate concurrency. If a supervisor re-reports an already answered failure via a different handler, object identity cannot prevent duplication. The supervisor must respect ownership.
+The [experiment](../../tools/universal/README.md) reproduced fallback diversion on the previous process-wide guard. The proposed next-major change permits overlapping calls and stores one entry per active stack. This alters observable reporter scheduling. Do not backport it silently. Shutdown reports a fatal failure first and then attempts every unfinished record. A record already delivered before suspension may appear twice. A shared downstream reporter must itself tolerate concurrency. If a supervisor re-reports an already answered failure via a different handler, object identity cannot prevent duplication. The supervisor must respect ownership.
 
 ## Alternatives Considered
 

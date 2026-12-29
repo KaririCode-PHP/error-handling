@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ErrorHandling\Tests\Unit;
 
 use ErrorException;
+use Fiber;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\Contract\ErrorHandling\Incident as IncidentContract;
 use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
@@ -449,6 +450,70 @@ final class ErrorHandlerTest extends TestCase
 
         self::assertSame([], $this->process->logged);
         self::assertSame([$incident], $this->answered);
+    }
+
+    #[Test]
+    public function aSuspendedReporterDoesNotSuppressAnotherFiberOrTheMainStack(): void
+    {
+        $this->reporter = new RecordingReporter(static function (Incident $incident): void {
+            if ($incident->error->getMessage() === 'first') {
+                Fiber::suspend();
+            }
+        });
+        $errors = $this->handler();
+        $errors->install();
+        $first = new Fiber(static fn(): Incident => $errors->report(new LogicException('first')));
+        $second = new Fiber(static fn(): Incident => $errors->report(new LogicException('second')));
+        $first->start();
+        $second->start();
+        $main = $errors->report(new LogicException('main'));
+        $first->resume();
+
+        self::assertSame([$first->getReturn(), $second->getReturn(), $main], $this->reporter->incidents);
+        self::assertSame([], $this->process->logged);
+    }
+
+    #[Test]
+    public function warningsOutsideASuspendedReporterStillBecomeExceptions(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            Fiber::suspend();
+        });
+        $errors = $this->handler();
+        $errors->install();
+        $fiber = new Fiber(static fn(): Incident => $errors->report(new LogicException()));
+        $fiber->start();
+
+        try {
+            $this->expectException(ErrorException::class);
+            $this->process->raise(E_WARNING, 'another operation');
+        } finally {
+            $fiber->resume();
+        }
+    }
+
+    #[Test]
+    public function shutdownRecoversEveryPendingFiberAfterTheFatalRecord(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            Fiber::suspend();
+        });
+        $errors = $this->handler();
+        $errors->install();
+        $a = new Fiber(static fn(): Incident => $errors->report(new LogicException('A')));
+        $b = new Fiber(static fn(): Incident => $errors->report(new LogicException('B')));
+        $a->start();
+        $b->start();
+        $this->process->lastError = ['type' => E_ERROR, 'message' => 'fatal', 'file' => 'worker.php', 'line' => 1];
+        $this->process->shutDown();
+
+        self::assertCount(2, $this->reporter->incidents);
+        self::assertCount(3, $this->process->logged);
+        self::assertStringStartsWith('fatal ErrorException', $this->process->logged[0]);
+        self::assertStringContainsString(': A', $this->process->logged[1]);
+        self::assertStringContainsString(': B', $this->process->logged[2]);
+        $a->resume();
+        $b->resume();
     }
 
     #[Test]

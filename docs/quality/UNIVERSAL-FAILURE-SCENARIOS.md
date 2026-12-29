@@ -21,6 +21,6 @@ Status: executable core scenarios added; cross-package scenarios pending impleme
 
 ## Evidence on the Exception 3 candidate
 
-S01–S02 passed in the unit suite. [The executable experiment](../../tools/universal/README.md) covers S03–S04 at the HTTP encoder, S05 at the exit policy and formatted text, S06 at the gRPC status object, S07 at the Fiber delivery boundary and S08 with a throwing reporter. Wire metadata, real Console dispatch, Framework boot and end-to-end worker integration remain open. S09–S14 have no implementation claim.
+S01–S02 passed in the unit suite. [The executable experiment](../../tools/universal/README.md) covers S03–S04 at the HTTP encoder, S05 through Console subprocesses and S06 at unary dispatch. The Composer mode also executes S04 through HTTP middleware. S07 checks overlapping Fibers, warning conversion and fatal shutdown. S08 exercises a throwing reporter. Wire metadata, Framework boot and end-to-end worker integration remain open. S09–S14 have no implementation claim.
 
 See [the migration inventory](EXCEPTION-3-BASELINE.md) for package constraints. Admission still requires the complete DevKit profile.
