@@ -11,6 +11,7 @@ use KaririCode\ErrorHandling\Tests\Support\RecordingLogger;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -56,5 +57,22 @@ final class LoggerReporterTest extends TestCase
             ['exception' => $error, 'class' => LogicException::class, 'disposition' => 'uncaught', 'category' => 'INTERNAL', 'correlation_id' => 'req-42'],
             $logger->records[0]['context'],
         );
+    }
+
+    /** The name of an anonymous class holds a NUL byte, at which a logger that writes to the PHP error log ends the record. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theNameOfAnAnonymousClassReachesTheLoggerWithoutItsNulByte(): void
+    {
+        $logger = new RecordingLogger();
+        $error = new class ('Ledger 7 has no owner.') extends LogicException {};
+
+        (new LoggerReporter($logger))->report(Incident::of($error, Disposition::Uncaught, 'req-42'));
+
+        $context = $logger->records[0]['context'];
+        self::assertSame($error, $context['exception']);
+        self::assertIsString($context['class']);
+        self::assertStringNotContainsString("\0", $context['class']);
+        self::assertStringStartsWith('LogicException@anonymous\\000' . __FILE__, $context['class']);
     }
 }

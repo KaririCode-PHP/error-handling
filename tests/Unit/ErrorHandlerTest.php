@@ -11,12 +11,14 @@ use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
 use KaririCode\ErrorHandling\Disposition;
 use KaririCode\ErrorHandling\ErrorHandler;
 use KaririCode\ErrorHandling\Incident;
+use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use KaririCode\ErrorHandling\Tests\Support\FakeProcess;
 use KaririCode\ErrorHandling\Tests\Support\RecordingReporter;
 use KaririCode\ErrorHandling\Tests\Support\Terminated;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -107,6 +109,11 @@ final class ErrorHandlerTest extends TestCase
     #[Test]
     public function installReservesMemoryThatUninstallAndShutdownGiveBack(): void
     {
+        // PHP allocates memory of its own on the first call of a method, so each one runs once before the measurement
+        $first = $this->handler();
+        $first->install();
+        $this->process->shutDown();
+        $first->uninstall();
         $errors = $this->handler();
 
         $before = memory_get_usage();
@@ -119,12 +126,13 @@ final class ErrorHandlerTest extends TestCase
         $this->process->shutDown();
         $shutDown = memory_get_usage(); // read before any assertion allocates
 
-        self::assertGreaterThanOrEqual(32768, $installed - $before);
-        self::assertGreaterThanOrEqual(32768, $installed - $uninstalled);
-        self::assertGreaterThanOrEqual(32768, $reinstalled - $shutDown, 'shutdown frees the reserve before anything else');
+        self::assertGreaterThanOrEqual(65536, $installed - $before);
+        self::assertGreaterThanOrEqual(65536, $installed - $uninstalled);
+        self::assertGreaterThanOrEqual(65536, $reinstalled - $shutDown, 'shutdown frees the reserve before anything else');
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUncaughtThrowableIsReportedAnsweredAndEndsTheProcessWithStatus255(): void
     {
         $this->handler()->install();
@@ -248,6 +256,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('fatalErrors')]
     public function aFatalErrorIsReportedAndAnsweredAtShutdown(int $type): void
     {
@@ -362,6 +371,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('correlationsThatGiveNoUsableId')]
     public function withoutAUsableIdTheIncidentGetsANewOne(\Closure $correlate): void
     {
@@ -372,6 +382,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function whenTheReporterFailsTheIncidentAndThatFailureGoToThePhpErrorLog(): void
     {
         $this->reporter = new RecordingReporter(static function (): void {
@@ -387,6 +398,46 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function anExceptionThatCannotBeClassifiedIsReportedWithThatFailureAndAnsweredWithTheGenericText(): void
+    {
+        $errors = $this->handler(static fn(): string => 'req-42');
+        $thrown = new RuntimeException('The template of the text is missing.');
+        $error = new BrokenClientText('Invoice 7 was refused.', $thrown);
+
+        $incident = $errors->handle($error); // a worker loop goes on after it
+
+        self::assertSame(['uncaught ' . BrokenClientText::class, 'uncaught ErrorException'], $this->reporter->summary());
+        self::assertSame([$error, $thrown], [$this->reporter->incidents[0]->error, $this->reporter->incidents[1]->error->getPrevious()]);
+        self::assertSame(['req-42', 'req-42'], array_map(static fn(Incident $reported): string => $reported->correlationId, $this->reporter->incidents));
+        self::assertSame([$incident], $this->answered);
+        self::assertSame(self::GENERIC, $incident->failure->message);
+        self::assertSame($incident, $errors->report($error));
+        self::assertCount(2, $this->reporter->incidents, 'each of the two is reported once');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anIncidentWhoseReporterEndsTheProcessGoesToThePhpErrorLogAfterTheFatalError(): void
+    {
+        $this->reporter = new RecordingReporter(function (): void {
+            // What PHP does when the reporter runs into a fatal error
+            $this->process->lastError = ['type' => E_ERROR, 'message' => 'Maximum execution time of 30 seconds exceeded', 'file' => '/app/src/Tracker.php', 'line' => 12];
+            $this->process->shutDown();
+        });
+        $errors = $this->handler(static fn(): string => 'req-42');
+        $errors->install();
+
+        $errors->report(new LogicException('A bug.'));
+
+        self::assertCount(2, $this->process->logged);
+        self::assertStringStartsWith('fatal ErrorException [INTERNAL] req-42: Maximum execution time of 30 seconds exceeded', $this->process->logged[0]);
+        self::assertStringStartsWith('answered LogicException [INTERNAL] req-42: A bug.', $this->process->logged[1]);
+        self::assertSame(['fatal ErrorException'], array_map(static fn(Incident $answered): string => $answered->disposition->value . ' ' . $answered->error::class, $this->answered));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
     public function whenThePhpErrorLogFailsTooTheHandlerStillReturns(): void
     {
         $this->reporter = new RecordingReporter(static function (): void {
@@ -406,6 +457,13 @@ final class ErrorHandlerTest extends TestCase
         /** @var \ArrayObject<string, ErrorHandler> $holder */
         $holder = new \ArrayObject();
         $this->reporter = new RecordingReporter(static function () use ($holder): void {
+            // Bound the stimulus even if the production reentrancy guard is removed.
+            static $nested = false;
+            if ($nested) {
+                return;
+            }
+            $nested = true;
+
             $inner = $holder['errors'] ?? null;
             self::assertInstanceOf(ErrorHandler::class, $inner);
             $inner->report(new RuntimeException('Reported from inside.'));
@@ -430,6 +488,7 @@ final class ErrorHandlerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRespondClosureThatFailsHasItsFailureReportedUnderTheSameId(): void
     {
         $calls = 0;

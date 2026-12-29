@@ -21,8 +21,16 @@ namespace KaririCode\ErrorHandling;
  *
  * Example:
  *
- *     $urgent = $incident->disposition === Disposition::Uncaught
- *         || $incident->disposition === Disposition::Fatal;
+ * ```php
+ * use KaririCode\ErrorHandling\Disposition;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $incident = Incident::of(new RuntimeException('Disk full'), Disposition::Fatal);
+ *
+ * $pageSomeone = in_array($incident->disposition, [Disposition::Uncaught, Disposition::Fatal], true);
+ *
+ * assert($pageSomeone && $incident->disposition->value === 'fatal');
+ * ```
  *
  * References: ADR-002; PSR-3 (the levels LoggerReporter maps each case to).
  *

@@ -11,6 +11,7 @@ use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
 use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
+use stdClass;
 use Throwable;
 use WeakMap;
 
@@ -24,14 +25,17 @@ use WeakMap;
  * - An uncaught Throwable is reported as Uncaught, answered, and ends the
  *   process with exit status 255, the status PHP gives it when no handler
  *   is installed; once a handler has run, PHP would exit with 0 (ADR-003).
+ *   For the same reason a web request gets HTTP status 500 before the respond
+ *   closure runs, unless the application chose another.
  * - A PHP error that error_reporting() lets through, so not one silenced by
  *   `@` or by the ini setting, is thrown as an ErrorException where it
  *   happened. A deprecation is reported once for each place that raises it,
  *   and the code goes on.
  * - A fatal error (E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR) is
- *   reported as Fatal at shutdown and answered. The 32 KiB that install()
- *   reserves are freed first, so a memory exhaustion leaves room to report
- *   it.
+ *   reported as Fatal at shutdown and answered. install() loads the classes
+ *   that takes and reserves 64 KiB and room for 32 objects, which are freed
+ *   first, so a memory exhaustion leaves room to report it; the limits in the
+ *   README say when that is not enough.
  * - report() is for an edge that answered a failure itself, and handle()
  *   for a worker loop that hands one over. Both report a Throwable once,
  *   however often it arrives, and return its incident (ADR-002).
@@ -56,13 +60,31 @@ use WeakMap;
  *
  * Example:
  *
- *     $errors = new ErrorHandler(
- *         reporter: new LoggerReporter($logger),
- *         respond: static function (Incident $incident): void {
- *             fwrite(STDERR, "{$incident->failure->message} Correlation ID: {$incident->correlationId}\n");
- *         },
- *     );
- *     $errors->install();
+ * ```php
+ * use KaririCode\ErrorHandling\ErrorHandler;
+ * use KaririCode\ErrorHandling\Incident;
+ *
+ * $answer = '';
+ * $errors = new ErrorHandler(
+ *     respond: static function (Incident $incident) use (&$answer): void {
+ *         $answer = "{$incident->failure->message} Correlation ID: {$incident->correlationId}";
+ *     },
+ *     correlate: static fn (): string => 'req-42',
+ * );
+ * ini_set('error_log', '/dev/null');   // where the default reporter writes
+ *
+ * $errors->install();
+ * try {
+ *     trigger_error('Stock below zero', E_USER_WARNING);
+ * } catch (ErrorException $thrown) {   // an installed net throws PHP errors where they happen
+ * }
+ * $errors->handle(new RuntimeException('SQLSTATE: password rejected'));   // a worker loop's failure
+ * $errors->uninstall();
+ *
+ * assert(isset($thrown));
+ * assert(str_ends_with($answer, 'Correlation ID: req-42'));
+ * assert(!str_contains($answer, 'password'));   // the caller never reads the Throwable's message
+ * ```
  *
  * It implements kariricode/contract's ErrorHandling\ErrorHandler, the port
  * through which kariricode/runtime installs it and reports each failed
@@ -83,7 +105,10 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private const int UNCAUGHT_EXIT_STATUS = 255;
 
-    private const int RESERVED_BYTES = 32768;
+    private const int RESERVED_BYTES = 65536;
+
+    /** Three for the incident; the others for what a logger creates to write it. */
+    private const int RESERVED_OBJECTS = 32;
 
     private readonly ErrorLogReporter $fallback;
 
@@ -99,9 +124,11 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private bool $shutdownRegistered = false;
 
-    private bool $reporting = false;
+    /** The incident the reporter is working on; at shutdown, one that the reporter never finished */
+    private ?Incident $delivering = null;
 
-    private string $reserved = '';
+    /** @var list<stdClass|string> */
+    private array $reserved = [];
 
     /**
      * @param Reporter|null $reporter where incidents go; the PHP error log when null
@@ -137,7 +164,7 @@ final class ErrorHandler implements ErrorHandlerContract
             $this->shutdownRegistered = true;
         }
 
-        $this->reserved = str_repeat("\0", self::RESERVED_BYTES);
+        $this->reserve();
         $this->installed = true;
     }
 
@@ -179,7 +206,7 @@ final class ErrorHandler implements ErrorHandlerContract
     private function onError(int $severity, string $message, string $file, int $line): bool
     {
         // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
-        if ($this->reporting || ($this->process->errorReporting() & $severity) === 0) {
+        if ($this->delivering !== null || ($this->process->errorReporting() & $severity) === 0) {
             return false;
         }
 
@@ -197,13 +224,21 @@ final class ErrorHandler implements ErrorHandlerContract
     private function onShutdown(): void
     {
         $this->release();
-        $last = $this->process->lastError();
 
-        if (!$this->installed || $last === null || ($last['type'] & self::FATAL) === 0) {
+        if (!$this->installed) {
             return;
         }
 
-        $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
+        $last = $this->process->lastError();
+
+        if ($last !== null && ($last['type'] & self::FATAL) !== 0) {
+            $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
+        }
+
+        // Last, because its record may be what exhausted the memory
+        if ($this->delivering !== null) {
+            $this->fallBack($this->delivering);
+        }
     }
 
     private function deprecated(ErrorException $notice): void
@@ -230,6 +265,12 @@ final class ErrorHandler implements ErrorHandlerContract
         $incident = Incident::of(error: $error, disposition: $disposition, correlationId: $correlationId ?? $this->correlationId());
         $this->incidents[$error] = $incident;
         $this->deliver($incident);
+        $cause = $incident->failure->cause;
+
+        // Another cause than the Throwable is what its classification threw
+        if ($cause !== null && $cause !== $error) {
+            $this->incidentOf(error: $cause, disposition: Disposition::Uncaught, correlationId: $incident->correlationId);
+        }
 
         return $incident;
     }
@@ -237,20 +278,20 @@ final class ErrorHandler implements ErrorHandlerContract
     private function deliver(Incident $incident): void
     {
         // A reporter that reports from inside report() reaches the PHP error log, not itself
-        if ($this->reporting) {
+        if ($this->delivering !== null) {
             $this->fallBack($incident);
 
             return;
         }
 
-        $this->reporting = true;
+        $this->delivering = $incident;
 
         try {
             $this->reporter->report($incident);
         } catch (Throwable $failure) {
             $this->fallBack($incident, Incident::of(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId));
         } finally {
-            $this->reporting = false;
+            $this->delivering = null;
         }
     }
 
@@ -292,10 +333,26 @@ final class ErrorHandler implements ErrorHandlerContract
         return is_string($id) ? $id : null;
     }
 
+    /**
+     * After a memory exhaustion PHP may have no room to load a class, nor to
+     * create an object once its table of objects is full, which it can only
+     * double: an incident built now loads what the report takes, and the
+     * objects set aside give their places in that table to the new ones.
+     */
+    private function reserve(): void
+    {
+        Incident::of(new ErrorException(), Disposition::Fatal);
+        $this->reserved = [str_repeat("\0", self::RESERVED_BYTES)];
+
+        for ($place = 0; $place < self::RESERVED_OBJECTS; ++$place) {
+            $this->reserved[] = new stdClass();
+        }
+    }
+
     private function release(): void
     {
-        if ($this->reserved !== '') {
-            $this->reserved = '';
+        if ($this->reserved !== []) {
+            $this->reserved = [];
         }
     }
 }
