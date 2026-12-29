@@ -21,7 +21,7 @@ while read -r repo sha; do
         exit 1
     fi
 done < sources.lock
-php policy.php ../.. "$KARIRI_SOURCES/http" "$KARIRI_SOURCES/console" "$KARIRI_SOURCES/grpc"
+php policy.php ../.. "$KARIRI_SOURCES/http" "$KARIRI_SOURCES/console" "$KARIRI_SOURCES/grpc" "$KARIRI_SOURCES/runtime" "$KARIRI_SOURCES/dependency-injection" "$KARIRI_SOURCES/idempotency"
 php run.php
 
 if [ -n "${COMPOSER_PHAR:-}" ]; then
@@ -43,5 +43,32 @@ if [ -n "${COMPOSER_PHAR:-}" ]; then
         }
         printf 'Command failed [%s]\n' "$(cat "$graph/id")" | cmp - "$graph/err"
         echo "PASS CLI $mode exit $status, stderr matches incident"
+    done
+    for scenario in optional failed rethrow buffered committed; do
+        php -d output_buffering=0 runtime.php "$graph/vendor/autoload.php" "$scenario" >"$graph/body" 2>"$graph/events" || {
+            cat "$graph/events" >&2
+            exit 1
+        }
+        record=request-17
+        if [ "$scenario" = optional ]; then record=runtime-only; fi
+        if [ "$scenario" = committed ]; then
+            printf 'event: started\n\n' | cmp - "$graph/body"
+            status=200
+        else
+            printf '{"error":"Internal Server Error"}' | cmp - "$graph/body"
+            status=500
+        fi
+        printf '%s\nfailed=1 status=%s\n' "$record" "$status" | cmp - "$graph/events"
+        echo "PASS Runtime $scenario"
+    done
+    status=0
+    php recovery.php "$graph/vendor/autoload.php" "$graph" submit 2>"$graph/report" || status=$?
+    if [ "$status" -ne 75 ]; then
+        cat "$graph/report" >&2
+        exit 1
+    fi
+    printf 'DEADLINE_EXCEEDED batch-17\n' | cmp - "$graph/report"
+    for phase in pending recover replay; do
+        php recovery.php "$graph/vendor/autoload.php" "$graph" "$phase"
     done
 fi

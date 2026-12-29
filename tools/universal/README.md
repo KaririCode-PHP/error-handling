@@ -26,13 +26,36 @@ Run from the repository root with the absolute path to a Composer PHAR.
 COMPOSER_PHAR=/absolute/path/composer.phar sh tools/universal/prove.sh
 ```
 
-Composer 2.11.4 resolved 15 packages in a temporary project using local path repositories and the source pins. Release versions are matched by commit against the gRPC and Console locks. ErrorHandling, Console and gRPC are development candidates. Resolution runs offline after source acquisition. No production manifest changes or Packagist release availability are implied.
+The full mode also requires PDO SQLite and ext-tokenizer. Composer 2.11.4 resolved 19 packages in a temporary project using local path repositories and the source pins. Release versions are matched by commit against the gRPC, Console and Runtime locks. ErrorHandling, Console, gRPC, DependencyInjection, Runtime and Idempotency are development candidates. Resolution runs offline after source acquisition. No production manifest changes or Packagist release availability are implied.
 
 - HTTP runs ProblemDetailsMiddleware against a throwing PSR-15 handler. A fresh RequestReport per request forwards the returned port correlation into the 500 body. The middleware and handler still classify independently.
 - UnaryHandler dispatches a registered gRPC service. An internal failure yields one report, an empty payload and generic INTERNAL status. Network framing and trailers remain outside the test.
 - Two PHP subprocesses execute Console Application with PublicCommandErrors. They assert exit 1 and 70 respectively, empty stdout and an exact stderr line containing the ID seen by the reporter. The middleware handles command execution only. Standard Console diagnostics can include original messages. This experiment does not change Console defaults or cover parsing and startup errors.
 
-Provider registration and Framework boot remain open. The proof does not install a second process net. The existing Contract Incident exposes only correlation. Passing a concrete Failure through a generic port remains an open integration decision.
+## Runtime and DI
+
+With the pinned Runtime and DependencyInjection candidates, five PHP CLI subprocesses run the actual PhpFpmDriver through RuntimeFactory. Each checks the failure metric, HTTP status, exact emitted bytes and the number of PSR-3 error records. The driver runs against PHP superglobals. No FPM server or socket is required.
+
+| Case | Required observation |
+|---|---|
+| optional | Without registering ErrorHandlingServiceProvider, the runtime logs once and emits a generic 500. The package is still installed. |
+| failed | The provider binds the Contract port and concrete singleton to the same instance. The log quotes the operation ID. The generic runtime body still omits it. |
+| rethrow | A boundary reports and rethrows the same object. The runtime records one failed request and no duplicate incident. |
+| buffered | Before commitment the driver discards stray private output and emits a generic 500. |
+| committed | After explicitly flushing an event and checking headers_sent(), the status stays 200 and no second body appears. |
+
+## Interrupted batch and reconciliation
+
+Four independent processes share a temporary SQLite claim store and a second SQLite ledger representing a remote provider. The ledger has no uniqueness constraint. The test uses a controlled PSR clock. It exercises KaririCode Idempotency PdoStore, with no broker and no remote payment service.
+
+1. Commit a claim before each effect. Checkpoint the first receipt. Lose the second reply after recording its effect. Report DeadlineExceeded once and exit 75 without releasing the claim.
+2. At one second observe Outstanding. Replay the first receipt from its checkpoint.
+3. At 61 seconds observe Interrupted. Reconcile the second receipt against the ledger and complete the recovered claim. A stale completion must fail.
+4. At 62 seconds replay both receipts. Reject a changed fingerprint. A different scope using the same key gets no payload. Count exactly two effects.
+
+Timeout and expiry alone do not authorize another external call. This proof only covers a confirmed effect. An unavailable or ambiguous provider requires a separate pending reconciliation path. The scope checks cover idempotency keys only. They do not prove log isolation or authorization.
+
+Framework boot remains open. The proof does not install a second process net. The existing Contract Incident exposes only correlation. Passing a concrete Failure through a generic port remains an open integration decision.
 
 ## Validation boundary
 

@@ -12,3 +12,7 @@ php-fig/http-server-handler 84c4fb66179be4caaf8e97bd239203245302e7d4
 php-fig/http-server-middleware c1481f747daaa6a0782775cd6a8c26a1bf4a3829
 php-fig/event-dispatcher dbefd12671e8a14ec7f180cab83036ed26714bb0
 KaririCode-PHP/router bddcd94aaf77b971229e1cf8ae008ab554f694ad
+KaririCode-PHP/runtime 9a3cc49f53a64e08c3b7a14203b7013c1aaa12af
+KaririCode-PHP/dependency-injection c5bef5b02e16622933a21d923ae9c225248f96a7
+KaririCode-PHP/idempotency 3b36c34521dc51711fa7d057c176bca91a25e08b
+php-fig/container c71ecc56dfe541dbd90c5360474fbc405f8d5963
