@@ -14,8 +14,9 @@ use Throwable;
  * functions, and no other class of the package calls them (ADR-003). A
  * handler that pushExceptionHandler() installs finds HTTP status 500 when the
  * request has no other yet, the status PHP gives an uncaught Throwable that
- * no handler takes, and discardUnsent() empties the output buffers of such a
- * request.
+ * no handler takes. discardUnsent() empties the output buffers of such a
+ * request and takes away the status line that PHP writes after a fatal error,
+ * so that http_response_code() can still change the status.
  *
  * ARFA 1.3: the adapter of the Process and WebOutput ports. Spec 4.6: final, without
  * state.
@@ -110,7 +111,9 @@ final readonly class PhpProcess implements Process, WebOutput
     #[\Override]
     public function discardUnsent(): void
     {
-        if (http_response_code() === false || headers_sent()) {
+        $status = http_response_code();
+
+        if (!is_int($status) || headers_sent()) {
             return;
         }
 
@@ -122,6 +125,12 @@ final readonly class PhpProcess implements Process, WebOutput
         if (ob_get_level() === 1) {
             ob_clean();
         }
+
+        // After a fatal error PHP has written the status line, which http_response_code() does not change, and
+        // PHP 8.5 warns about the attempt; header() with another status takes the line away
+        header(header: 'X-Status: ' . $status, replace: true, response_code: $status === 200 ? 500 : 200);
+        header_remove('X-Status');
+        http_response_code($status);
     }
 
     #[\Override]

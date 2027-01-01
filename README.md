@@ -463,9 +463,7 @@ declared one.
   runs no handler and leaves no incident.
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
   SAPI the closure must check `headers_sent()`: a status already sent
-  cannot change, and what was sent stays in front of the answer. After a fatal
-  error PHP has written the status line itself: `http_response_code()` no longer
-  changes it, `header('HTTP/1.1 503 Service Unavailable')` does.
+  cannot change, and what was sent stays in front of the answer.
 - PHP prints a fatal error before any shutdown function runs: production
   needs `display_errors` off (Spec §23.9).
 - There is no mask of its own: every error that `error_reporting()` lets

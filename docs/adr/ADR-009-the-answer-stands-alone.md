@@ -29,6 +29,10 @@ After a memory exhaustion PHP empties the buffers on its own (measured on PHP
 - **The outermost buffer stays open**, empty. A closure written for 2.3.0 that calls
   `ob_end_clean()` still finds a buffer to end; without one PHP raises a notice, which
   the net would throw inside the closure, and the client would get no answer.
+- **The status stays open too.** After a fatal error, with `display_errors` off, PHP writes
+  the status line `500` itself. `http_response_code()` does not change such a line, and PHP
+  8.5 warns about the attempt, a warning that the net throws inside the closure. The line is
+  taken away, and the status 500 kept, before the closure runs.
 - **A port of its own.** `Contract\WebOutput` has the one method, and `PhpProcess`
   implements it beside `Process`. A `Process` of an application, which the
   compatibility promise covers (ADR-005), stays valid and keeps what was printed.

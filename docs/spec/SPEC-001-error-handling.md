@@ -67,7 +67,9 @@ is off.
 Before the respond closure answers an uncaught Throwable or a fatal error, the
 net has the process discard what the script printed, when it implements
 `WebOutput` (ADR-009). `PhpProcess` empties the output buffers of a web request
-whose headers are not sent, and leaves the outermost one open. Without a closure
+whose headers are not sent, and leaves the outermost one open. It also takes away
+the status line that PHP writes after a fatal error, so the closure can choose
+another status with `http_response_code()` there too. Without a closure
 nothing is discarded; a buffer that refuses it stays.
 
 `handle(Throwable)` reports a Throwable as `uncaught` and answers it, but

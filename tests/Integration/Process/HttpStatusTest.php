@@ -117,7 +117,7 @@ final class HttpStatusTest extends TestCase
     {
         yield 'an uncaught exception' => ['/printed', 503];
         yield 'a closure that ends the buffer itself' => ['/printed-and-ended', 500];
-        yield 'a fatal error, after which PHP has written the status line itself' => ['/fatal', 500];
+        yield 'a fatal error, after which PHP has written the status line itself' => ['/fatal', 503];
     }
 
     /** Half a JSON document in front of the answer is one that no client can read. */

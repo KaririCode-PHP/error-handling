@@ -211,4 +211,26 @@ final class PhpProcessTest extends TestCase
         self::assertSame(0, $without);
         self::assertSame([1, ''], $left);
     }
+
+    /** PHP writes such a line after a fatal error; http_response_code() changed nothing, and warns on PHP 8.5. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function theStatusCanStillBeChosenWhenThePhpStatusLineIsWritten(): void
+    {
+        $kept = [];
+
+        foreach (['HTTP/1.0 500 Internal Server Error' => 500, 'HTTP/1.1 200 OK' => 200] as $line => $status) {
+            header($line);
+            (new PhpProcess())->discardUnsent();
+            $kept[] = http_response_code() === $status;
+            http_response_code(503);
+            $kept[] = http_response_code() === 503;
+        }
+
+        self::assertSame([true, true, true, true], $kept);
+        self::assertNull(error_get_last());
+        self::assertSame([], array_filter(headers_list(), static fn(string $header): bool => str_contains($header, 'X-Status')));
+    }
 }

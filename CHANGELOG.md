@@ -24,6 +24,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 - A reporter that suspends its Fiber no longer holds the net for the other Fibers: their PHP warnings are thrown, and
   their incidents reach the reporter. What the reporter runs in a Fiber of its own still counts as inside it.
+- The respond closure can choose the status after a fatal error with `http_response_code()`. PHP had written the status
+  line, so the call changed nothing; on PHP 8.5 it warns, the net threw the warning inside the closure, and the client
+  got no answer.
 - An incident whose reporter PHP never resumes, because its Fiber is destroyed, goes to the PHP error log; it was lost.
 - A child process that a reporter forks and that ends inside it no longer writes the incident a second time.
 - `LoggerReporter` calls the logger by position, so a logger that gives the parameters of PSR-3 other names gets

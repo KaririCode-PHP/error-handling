@@ -44,6 +44,9 @@ namespace KaririCode\ErrorHandling\Contract;
  */
 interface WebOutput
 {
-    /** Empties the output buffers of a web request whose headers are not sent; otherwise it does nothing. */
+    /**
+     * Empties the output buffers of a web request whose headers are not sent, and leaves the status to be chosen with
+     * http_response_code(); otherwise it does nothing.
+     */
     public function discardUnsent(): void;
 }

@@ -38,6 +38,8 @@ final class SpecConformanceTest extends TestCase
         'ini_set',
         'http_response_code',
         'headers_sent',
+        'header',
+        'header_remove',
         'ob_get_level',
         'ob_end_clean',
         'ob_clean',
