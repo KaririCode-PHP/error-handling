@@ -24,8 +24,9 @@ use Psr\Log\LoggerInterface;
  * - The incidents go to the container's PSR-3 logger, through
  *   LoggerReporter, when Psr\Log\LoggerInterface is bound; otherwise to
  *   the PHP error log.
- * - The respond and correlate closures are the provider's constructor
- *   values, given where the entry script builds the provider.
+ * - The respond and correlate closures, and the bytes that the net reserves
+ *   for a memory exhaustion, are the provider's constructor values, given
+ *   where the entry script builds the provider.
  * - register() only binds and boot() does nothing: installing changes the
  *   process, so kariricode/runtime's run() installs the net, or a console
  *   script does, never the boot. A test that boots the application keeps
@@ -89,10 +90,12 @@ final readonly class ErrorHandlingServiceProvider implements ServiceProvider
     /**
      * @param (Closure(Incident): void)|null $respond answers an Uncaught or a Fatal incident to the caller
      * @param (Closure(): mixed)|null $correlate the ID of the current request or trace
+     * @param int $reservedBytes what ErrorHandler::reserveMemory() takes; 64 KiB is the least
      */
     public function __construct(
         private ?Closure $respond = null,
         private ?Closure $correlate = null,
+        private int $reservedBytes = 65536,
     ) {}
 
     #[\Override]
@@ -100,11 +103,7 @@ final readonly class ErrorHandlingServiceProvider implements ServiceProvider
     {
         $container->bind(
             abstract: ErrorHandler::class,
-            concrete: fn(BindableContainer $container): ErrorHandler => new ErrorHandler(
-                reporter: self::reporter($container),
-                respond: $this->respond,
-                correlate: $this->correlate,
-            ),
+            concrete: $this->net(...),
             singleton: true,
         );
         $container->bind(
@@ -117,6 +116,14 @@ final readonly class ErrorHandlingServiceProvider implements ServiceProvider
     public function boot(): void
     {
         // Nothing: run() of kariricode/runtime, or a console script, installs the net.
+    }
+
+    private function net(BindableContainer $container): ErrorHandler
+    {
+        $errors = new ErrorHandler(reporter: self::reporter($container), respond: $this->respond, correlate: $this->correlate);
+        $errors->reserveMemory($this->reservedBytes);
+
+        return $errors;
     }
 
     private static function reporter(BindableContainer $container): ?Reporter

@@ -35,6 +35,32 @@ $reporters = [
             fwrite(STDOUT, str_repeat('x', 1 << 30));
         }
     },
+    'fork' => new class implements Reporter {
+        public function report(Incident $incident): void
+        {
+            // What a reporter does that hands the record to a child, so that the request does not wait
+            $child = pcntl_fork();
+
+            if ($child === 0) {
+                exit(0);
+            }
+
+            pcntl_waitpid($child, $status);
+            fwrite(STDOUT, json_encode([$incident->disposition->value, $incident->correlationId], JSON_THROW_ON_ERROR) . "\n");
+        }
+    },
+    'suspended' => new class implements Reporter {
+        public function report(Incident $incident): void
+        {
+            Fiber::suspend();
+        }
+    },
+    'large' => new class implements Reporter {
+        public function report(Incident $incident): void
+        {
+            fwrite(STDOUT, json_encode([$incident->disposition->value, strlen(str_repeat('x', 200_000))], JSON_THROW_ON_ERROR) . "\n");
+        }
+    },
     'exit' => new class implements Reporter {
         public function report(Incident $incident): void
         {
@@ -60,6 +86,7 @@ $errors = new ErrorHandler(
     },
     correlate: static fn(): string => 'req-42',
 );
+$errors->reserveMemory(is_array($argv) && is_numeric($argv[3] ?? null) ? (int) $argv[3] : 0);
 $errors->install();
 spl_autoload_register(static function (string $class): void {
     fwrite(STDOUT, "loads {$class}\n");
@@ -69,10 +96,14 @@ $missingFile = '/nonexistent/' . bin2hex(random_bytes(8)) . '.txt';
 
 $exhaust = static function (string $limit, Closure $value): void {
     ini_set('memory_limit', $limit);
-    $values = [];
+    // In a static property, as a service keeps them: PHP 8.4.29 frees the variables of the functions that a fatal error interrupts
+    $kept = new class {
+        /** @var list<mixed> */
+        public static array $values = [];
+    };
 
-    while (count($values) < 5_000_000) {
-        $values[] = $value();
+    while (count($kept::$values) < 5_000_000) {
+        $kept::$values[] = $value();
     }
 };
 
@@ -100,6 +131,11 @@ $scenarios = [
         foreach ($failedJobs as $failure) {
             $errors->handle($failure);
         }
+    },
+    'fiber' => static function () use ($errors): void {
+        $fiber = new Fiber(static fn() => $errors->report(new LogicException('A detail only the log may see.')));
+        $fiber->start();
+        fwrite(STDOUT, "went on\n");
     },
     'uninstalled' => static function () use ($errors): never {
         $errors->uninstall();

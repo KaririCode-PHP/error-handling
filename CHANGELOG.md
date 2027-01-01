@@ -6,6 +6,32 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ErrorHandler::reserveMemory()` and the value `reservedBytes` of `ErrorHandlingServiceProvider` choose how much
+  `install()` reserves for the report of a memory exhaustion. 64 KiB stays the default and the least. The README
+  says what the PHP error log, `kariricode/logging` and Monolog take, measured.
+- `Contract\WebOutput`, an optional port beside `Process`: what a script printed and PHP has not sent.
+
+### Changed
+
+- The answer of a web request stands alone: before the respond closure answers an uncaught Throwable or a fatal
+  error, the net discards what the script left in its output buffers, which stood in front of the answer (ADR-009).
+  A closure that calls `ob_end_clean()` itself still works. `handle()`, the command line, a request without a
+  closure and one whose headers are sent keep what was printed.
+
+### Fixed
+
+- A reporter that suspends its Fiber no longer holds the net for the other Fibers: their PHP warnings are thrown, and
+  their incidents reach the reporter. What the reporter runs in a Fiber of its own still counts as inside it.
+- The respond closure can choose the status after a fatal error with `http_response_code()`. PHP had written the status
+  line, so the call changed nothing; on PHP 8.5 it warns, the net threw the warning inside the closure, and the client
+  got no answer.
+- An incident whose reporter PHP never resumes, because its Fiber is destroyed, goes to the PHP error log; it was lost.
+- A child process that a reporter forks and that ends inside it no longer writes the incident a second time.
+- `LoggerReporter` calls the logger by position, so a logger that gives the parameters of PSR-3 other names gets
+  its incidents.
+
 ## [2.3.0] - 2026-12-28
 
 ### Security

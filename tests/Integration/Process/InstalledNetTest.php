@@ -8,6 +8,7 @@ use KaririCode\ErrorHandling\Tests\Support\BrokenClientText;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -115,6 +116,33 @@ final class InstalledNetTest extends TestCase
         self::assertStringContainsString('uncaught LogicException [INTERNAL] req-42: A detail only the log may see. in ', $errorLog);
     }
 
+    /** The child holds a copy of the incident that its parent is still reporting. */
+    #[Test]
+    #[RequiresPhpExtension('pcntl')]
+    public function aChildProcessThatTheReporterForkedLeavesTheIncidentToItsParent(): void
+    {
+        self::assertSame([255, [['uncaught', 'req-42']], self::ANSWER], self::scenario('uncaught', 'fork'));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theIncidentOfAReporterWhoseFiberNeverGoesOnIsInThePhpErrorLogOnce(): void
+    {
+        [$status, $reports, $errorLog] = self::scenario('fiber', 'suspended');
+
+        self::assertSame([0, [['went on']]], [$status, $reports]);
+        self::assertSame(1, substr_count($errorLog, 'answered LogicException [INTERNAL] req-42: A detail only the log may see. in '));
+    }
+
+    /** A reporter of 200 KB loses the incident in 64 KiB, and so does the answer after it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aReporterThatNeedsMoreThan64KiBGetsItFromTheReserve(): void
+    {
+        self::assertSame([[], ''], array_slice(self::scenario('memory-strings', 'large'), 1));
+        self::assertSame([255, [['fatal', '200000']], self::ANSWER], self::scenario('memory-strings', 'large', 262_144));
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function aWorkerLoopGoesOnAfterAnExceptionThatCannotBeClassified(): void
@@ -138,9 +166,9 @@ final class InstalledNetTest extends TestCase
     /**
      * @return array{int, list<list<string>>, string} the exit status, the lines of stdout decoded, stderr with the PHP error log
      */
-    private static function scenario(string $scenario, string $reporter = ''): array
+    private static function scenario(string $scenario, string $reporter = '', int $reserved = 0): array
     {
-        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_log=', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter];
+        $command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_log=', '-d', 'error_reporting=-1', __DIR__ . '/Fixture/net.php', $scenario, $reporter, (string) $reserved];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 

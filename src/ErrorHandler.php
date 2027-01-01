@@ -6,9 +6,11 @@ namespace KaririCode\ErrorHandling;
 
 use Closure;
 use ErrorException;
+use Fiber;
 use KaririCode\Contract\ErrorHandling\ErrorHandler as ErrorHandlerContract;
 use KaririCode\ErrorHandling\Contract\Process;
 use KaririCode\ErrorHandling\Contract\Reporter;
+use KaririCode\ErrorHandling\Contract\WebOutput;
 use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use KaririCode\ErrorHandling\Core\Reporter\ErrorLogReporter;
 use stdClass;
@@ -26,7 +28,8 @@ use WeakMap;
  *   process with exit status 255, the status PHP gives it when no handler
  *   is installed; once a handler has run, PHP would exit with 0 (ADR-003).
  *   For the same reason a web request gets HTTP status 500 before the respond
- *   closure runs, unless the application chose another.
+ *   closure runs, unless the application chose another, and what the script
+ *   left in its output buffers is no part of the answer (ADR-009).
  * - A PHP error that error_reporting() lets through, so not one silenced by
  *   `@` or by the ini setting, is thrown as an ErrorException where it
  *   happened. A deprecation is reported once for each place that raises it,
@@ -34,8 +37,8 @@ use WeakMap;
  * - A fatal error (E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR) is
  *   reported as Fatal at shutdown and answered. install() loads the classes
  *   that takes and reserves 64 KiB and room for 32 objects, which are freed
- *   first, so a memory exhaustion leaves room to report it; the limits in the
- *   README say when that is not enough.
+ *   first, so a memory exhaustion leaves room to report it; reserveMemory()
+ *   asks for more, and the README says what common loggers take.
  * - report() is for an edge that answered a failure itself, and handle()
  *   for a worker loop that hands one over. Both report a Throwable once,
  *   however often it arrives, and return its incident (ADR-002).
@@ -91,7 +94,7 @@ use WeakMap;
  * request (ADR-006).
  *
  * References: KaririCode Specification ADR-001 (decision 6); ADR-001,
- * ADR-002, ADR-003, ADR-006; Spec 4.6 §23.6; OWASP ASVS 5.0 V16.5.4.
+ * ADR-002, ADR-003, ADR-006, ADR-009; Spec 4.6 §23.6; OWASP ASVS 5.0 V16.5.4.
  *
  * @see https://www.php.net/manual/en/function.set-exception-handler.php
  *
@@ -105,10 +108,11 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private const int UNCAUGHT_EXIT_STATUS = 255;
 
+    /** What the net itself and a small reporter take; the least that install() reserves */
     private const int RESERVED_BYTES = 65536;
 
-    /** Three for the incident; the others for what a logger creates to write it. */
-    private const int RESERVED_OBJECTS = 32;
+    /** One object for so many bytes: 32 in 64 KiB, three for the incident and the others for what a logger creates */
+    private const int BYTES_PER_OBJECT = 2048;
 
     private readonly ErrorLogReporter $fallback;
 
@@ -124,8 +128,10 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private bool $shutdownRegistered = false;
 
-    /** The incident the reporter is working on; at shutdown, one that the reporter never finished */
-    private ?Incident $delivering = null;
+    /** @var WeakMap<object, array{Incident, int|false}> the incident that a reporter works on and the ID of the process that called it, by the Fiber it runs in, or by this handler outside of one */
+    private WeakMap $delivering;
+
+    private int $reservedBytes = self::RESERVED_BYTES;
 
     /** @var list<stdClass|string> */
     private array $reserved = [];
@@ -146,6 +152,18 @@ final class ErrorHandler implements ErrorHandlerContract
         /** @var WeakMap<Throwable, Incident> $incidents PHP cannot write the type arguments of `new WeakMap()` (E-077) */
         $incidents = new WeakMap();
         $this->incidents = $incidents;
+        /** @var WeakMap<object, array{Incident, int|false}> $delivering PHP cannot write the type arguments of `new WeakMap()` (E-077) */
+        $delivering = new WeakMap();
+        $this->delivering = $delivering;
+    }
+
+    /**
+     * Has install() reserve so many bytes, in place of 64 KiB, for a reporter and a respond closure that need more
+     * after a memory exhaustion. Called before install(); a smaller number keeps the 64 KiB, which the net itself needs.
+     */
+    public function reserveMemory(int $bytes): void
+    {
+        $this->reservedBytes = max(self::RESERVED_BYTES, $bytes);
     }
 
     /** Stacks the error and exception handlers on PHP's and registers the shutdown check; again, it does nothing. */
@@ -199,14 +217,14 @@ final class ErrorHandler implements ErrorHandlerContract
 
     private function onUncaught(Throwable $error): never
     {
-        $this->handle($error);
+        $this->answerAlone($this->incidentOf($error, Disposition::Uncaught));
         $this->process->terminate(self::UNCAUGHT_EXIT_STATUS);
     }
 
     private function onError(int $severity, string $message, string $file, int $line): bool
     {
         // Inside a reporter, PHP's own handling takes the error: reporting it would recurse
-        if ($this->delivering !== null || ($this->process->errorReporting() & $severity) === 0) {
+        if ($this->isReporting() || ($this->process->errorReporting() & $severity) === 0) {
             return false;
         }
 
@@ -232,12 +250,12 @@ final class ErrorHandler implements ErrorHandlerContract
         $last = $this->process->lastError();
 
         if ($last !== null && ($last['type'] & self::FATAL) !== 0) {
-            $this->answer($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
+            $this->answerAlone($this->incidentOf(new ErrorException(message: $last['message'], code: 0, severity: $last['type'], filename: $last['file'], line: $last['line']), Disposition::Fatal));
         }
 
-        // Last, because its record may be what exhausted the memory
-        if ($this->delivering !== null) {
-            $this->fallBack($this->delivering);
+        // Last, because such a record may be what exhausted the memory
+        foreach ($this->delivering as $place => $unfinished) {
+            $this->recordUnfinished($place);
         }
     }
 
@@ -278,20 +296,55 @@ final class ErrorHandler implements ErrorHandlerContract
     private function deliver(Incident $incident): void
     {
         // A reporter that reports from inside report() reaches the PHP error log, not itself
-        if ($this->delivering !== null) {
+        if ($this->isReporting()) {
             $this->fallBack($incident);
 
             return;
         }
 
-        $this->delivering = $incident;
+        $this->delivering[$this->place()] = [$incident, getmypid()];
 
         try {
             $this->reporter->report($incident);
+            unset($this->delivering[$this->place()]);
         } catch (Throwable $failure) {
             $this->fallBack($incident, Incident::of(error: $failure, disposition: Disposition::Uncaught, correlationId: $incident->correlationId));
+            unset($this->delivering[$this->place()]);
         } finally {
-            $this->delivering = null;
+            // Still there only when PHP destroys a Fiber that the reporter had suspended
+            $this->recordUnfinished($this->place());
+        }
+    }
+
+    /**
+     * Whether this code runs inside a reporter. One that suspended its Fiber waits, and what runs meanwhile is not
+     * part of it; any other one is further up in this call, also when it started the Fiber that runs now.
+     */
+    private function isReporting(): bool
+    {
+        foreach ($this->delivering as $place => $unfinished) {
+            if (!$place instanceof Fiber || !$place->isSuspended()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Read at each use: a variable would tie the Fiber to its own stack, and PHP could destroy it only as a cycle. */
+    private function place(): object
+    {
+        return Fiber::getCurrent() ?? $this;
+    }
+
+    /** Nobody knows whether the reporter sent it, and twice is better than never; the process that called it decides. */
+    private function recordUnfinished(object $place): void
+    {
+        [$incident, $process] = $this->delivering[$place] ?? [null, null];
+        unset($this->delivering[$place]);
+
+        if ($incident !== null && $process === getmypid()) {
+            $this->fallBack($incident);
         }
     }
 
@@ -304,6 +357,20 @@ final class ErrorHandler implements ErrorHandlerContract
                 // The PHP error log is the last destination: nothing is left to report its failure to
             }
         }
+    }
+
+    /** Answers a failure that ended the script: what it printed before is no part of the answer. */
+    private function answerAlone(Incident $incident): void
+    {
+        if ($this->respond !== null && $this->process instanceof WebOutput) {
+            try {
+                $this->process->discardUnsent();
+            } catch (Throwable) {
+                // A buffer that refuses it stays in front of the answer
+            }
+        }
+
+        $this->answer($incident);
     }
 
     private function answer(Incident $incident): void
@@ -342,9 +409,9 @@ final class ErrorHandler implements ErrorHandlerContract
     private function reserve(): void
     {
         Incident::of(new ErrorException(), Disposition::Fatal);
-        $this->reserved = [str_repeat("\0", self::RESERVED_BYTES)];
+        $this->reserved = [str_repeat("\0", $this->reservedBytes)];
 
-        for ($place = 0; $place < self::RESERVED_OBJECTS; ++$place) {
+        for ($place = 0; $place < intdiv($this->reservedBytes, self::BYTES_PER_OBJECT); ++$place) {
             $this->reserved[] = new stdClass();
         }
     }

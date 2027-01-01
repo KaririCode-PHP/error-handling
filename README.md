@@ -220,19 +220,32 @@ were sent. The closure can still choose another: one that answers with status
 200 on purpose, as some JSON-RPC and GraphQL services do, calls
 `http_response_code(200)`.
 
+A web client gets the answer of the closure alone: what the script printed
+before is discarded while it is in an output buffer (ADR-009). Without a
+respond closure it stays, and what PHP has already sent stays too.
+
 `install()` loads the classes a report takes and reserves 64 KiB and room
 for 32 objects, which the shutdown check frees first, so a memory exhaustion
-leaves room to report it. A reporter or a respond closure that needs more
-([Limits](#limits)) gets it when the limit is raised at shutdown:
+leaves room to report it. That is enough for the PHP error log, and for a logger
+that loads no class when it writes:
+
+| Reporter | PHP-FPM with OPcache | Command line without OPcache, first record | and the records after it |
+|---|---|---|---|
+| The PHP error log | 64 KiB | 64 KiB | 64 KiB |
+| kariricode/logging 5.4.0, JSON to a file | 64 KiB | 127 KiB | 64 KiB |
+| Monolog 3.9.0, `StreamHandler` with its default formatter | 64 KiB | 175 KiB | 64 KiB |
+
+The table holds the reserve with which the record and the answer arrived in every
+run (PHP 8.4.29, a stack of 22 calls, memory filled with values of 200 to 3,000
+bytes that a static property keeps). Ask for more when your reporter or your
+closure takes more, and measure it with your own logger:
 
 ```php
-// illustrative — before install(); a value above the limit of your php.ini
-register_shutdown_function(ini_set(...), 'memory_limit', '256M');
+// illustrative — before install(), or reservedBytes: 262_144 in ErrorHandlingServiceProvider
+$errors->reserveMemory(262_144);
 ```
 
-The line changes nothing where the PHP-FPM pool sets the limit with
-`php_admin_value`, because no script can change such a value: raise the limit in
-the pool.
+The reserve is part of the memory of each request.
 
 `install()` takes about 0.03 ms and 80 KB of a PHP-FPM request (2.3.0 on PHP
 8.4.21 with a warm OPcache, Intel Core i7-13620H; median of 250 requests, with
@@ -450,9 +463,7 @@ declared one.
   runs no handler and leaves no incident.
 - It encodes no protocol; the respond closure does (ADR-001). Under a web
   SAPI the closure must check `headers_sent()`: a status already sent
-  cannot change. What the script printed before stays in front of the answer,
-  also when it is still in an output buffer: empty the buffers with
-  `ob_end_clean()` first.
+  cannot change, and what was sent stays in front of the answer.
 - PHP prints a fatal error before any shutdown function runs: production
   needs `display_errors` off (Spec §23.9).
 - There is no mask of its own: every error that `error_reporting()` lets
@@ -461,23 +472,19 @@ declared one.
 - A deprecation is reported once for each place for the life of the
   handler; a long-running worker reports it once per process (ADR-002).
 - While a reporter runs, the net leaves PHP errors to PHP and sends other
-  incidents to the PHP error log. A reporter that suspends a Fiber keeps the net
-  in that state for the other Fibers (ADR-002).
+  incidents to the PHP error log. A reporter that suspends its Fiber does not hold
+  the net for the other Fibers: the net can call it again before it returns
+  (ADR-002).
 - An incident that the reporter already sent can stand in the PHP error log too,
-  under the same correlation ID: when the reporter then calls `exit`, when a child
-  process that it forked ends inside it, and when the script ends while its Fiber
-  is suspended.
-- `LoggerReporter` calls the logger with the parameter names of PSR-3 (`level`,
-  `message`, `context`). A logger that gives them other names gets no incident:
-  each one goes to the PHP error log, with the `Error` that PHP throws.
-- After a memory exhaustion the reporter and the respond closure work in the
-  64 KiB that `install()` reserved. A reporter that needs more exhausts the
-  memory again, which is a fatal error that no fallback sees: the incident is
-  lost, nothing is answered, and the PHP error log holds PHP's own lines only.
-  A process that must not lose an incident raises the limit at shutdown, as
-  [What the net does](#what-the-net-does) shows.
+  under the same correlation ID: when the reporter then calls `exit`, and when its
+  Fiber is still suspended at the end of the script, or PHP destroys it. The net
+  cannot know whether it was sent, and a record too many is better than none.
+- A reporter that needs more memory than `install()` reserved exhausts it again after
+  a memory exhaustion, which is a fatal error that no fallback sees: the incident
+  is lost, nothing is answered, and the PHP error log holds PHP's own lines only.
+  [What the net does](#what-the-net-does) shows how to reserve more.
 - An endless recursion often leaves PHP no room to call any shutdown function,
-  also with that line. The failure is then in the PHP error log only, as PHP
+  whatever the reserve. The failure is then in the PHP error log only, as PHP
   wrote it.
 - Under PHP-FPM an uncaught Throwable ends the request; the exit status
   only matters to the CLI (ADR-003). `handle()` ends nothing and sets no HTTP
@@ -572,6 +579,7 @@ Other kcode commands that serve this repository:
 | [ADR-006](docs/adr/ADR-006-the-contract-port.md) | the contract's error-handling port |
 | [ADR-007](docs/adr/ADR-007-the-service-provider.md) | the service provider |
 | [ADR-008](docs/adr/ADR-008-specification-4-8-1.md) | Specification 4.8.1: the shape of failures, the inline overrides, no instruction lane |
+| [ADR-009](docs/adr/ADR-009-the-answer-stands-alone.md) | what the script printed is no part of the answer |
 | [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | the gates of Specification 4.11.0, measured |
 | [QD-V480](docs/quality/QD-V480-COMPLIANCE.md) | measured gates of 2.1.0 |
 | [QD-V460](docs/quality/QD-V460-COMPLIANCE.md) | measured gates of 2.0.0 |

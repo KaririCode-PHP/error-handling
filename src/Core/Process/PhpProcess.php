@@ -6,6 +6,7 @@ namespace KaririCode\ErrorHandling\Core\Process;
 
 use Closure;
 use KaririCode\ErrorHandling\Contract\Process;
+use KaririCode\ErrorHandling\Contract\WebOutput;
 use Throwable;
 
 /**
@@ -13,9 +14,11 @@ use Throwable;
  * functions, and no other class of the package calls them (ADR-003). A
  * handler that pushExceptionHandler() installs finds HTTP status 500 when the
  * request has no other yet, the status PHP gives an uncaught Throwable that
- * no handler takes.
+ * no handler takes. discardUnsent() empties the output buffers of such a
+ * request and takes away the status line that PHP writes after a fatal error,
+ * so that http_response_code() can still change the status.
  *
- * ARFA 1.3: the adapter of the Process port. Spec 4.6: final, without
+ * ARFA 1.3: the adapter of the Process and WebOutput ports. Spec 4.6: final, without
  * state.
  *
  * Preconditions: none; under a web SAPI, what it installs lasts for the
@@ -25,7 +28,8 @@ use Throwable;
  *
  * Side effects: changes PHP's error and exception handler stacks and its
  * shutdown functions, sets the status of a web request that ends on an
- * uncaught Throwable, writes to the PHP error log, and ends the process.
+ * uncaught Throwable, empties output buffers, writes to the PHP error log,
+ * and ends the process.
  *
  * Example:
  *
@@ -41,13 +45,13 @@ use Throwable;
  * unlink($log);
  * ```
  *
- * References: ADR-003; the PHP manual, error handling functions.
+ * References: ADR-003, ADR-009; the PHP manual, error handling functions.
  *
  * @see https://www.php.net/manual/en/ref.errorfunc.php
  *
  * @api
  */
-final readonly class PhpProcess implements Process
+final readonly class PhpProcess implements Process, WebOutput
 {
     #[\Override]
     public function pushErrorHandler(Closure $handler): void
@@ -102,6 +106,31 @@ final readonly class PhpProcess implements Process
     public function log(string $message): void
     {
         error_log($message);
+    }
+
+    #[\Override]
+    public function discardUnsent(): void
+    {
+        $status = http_response_code();
+
+        if (!is_int($status) || headers_sent()) {
+            return;
+        }
+
+        for ($level = ob_get_level(); $level > 1; --$level) {
+            ob_end_clean();
+        }
+
+        // The outermost stays open, for a closure that ends it, and for its compression header
+        if (ob_get_level() === 1) {
+            ob_clean();
+        }
+
+        // After a fatal error PHP has written the status line, which http_response_code() does not change, and
+        // PHP 8.5 warns about the attempt; header() with another status takes the line away
+        header(header: 'X-Status: ' . $status, replace: true, response_code: $status === 200 ? 500 : 200);
+        header_remove('X-Status');
+        http_response_code($status);
     }
 
     #[\Override]

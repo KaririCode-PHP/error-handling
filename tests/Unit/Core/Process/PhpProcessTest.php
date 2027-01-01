@@ -8,6 +8,7 @@ use KaririCode\ErrorHandling\Core\Process\PhpProcess;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
@@ -163,5 +164,73 @@ final class PhpProcessTest extends TestCase
         restore_exception_handler();
 
         return $current;
+    }
+
+    #[Test]
+    public function theOutputOfACommandIsNeverDiscarded(): void
+    {
+        ob_start();
+        echo 'line 1';
+        (new PhpProcess())->discardUnsent();
+
+        self::assertSame('line 1', ob_get_clean());
+    }
+
+    /** The outermost buffer stays open: a closure that ends it itself would fail on a notice otherwise. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function theBuffersOfAWebRequestAreEmptiedAndTheOutermostStaysOpen(): void
+    {
+        $outer = ob_get_level();
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(200);
+        $process = new PhpProcess();
+        $process->discardUnsent();
+        $without = ob_get_level();
+
+        ob_start();
+        echo '{"items":[';
+        ob_start();
+        echo 'a template';
+        ob_start();
+        echo 'its block';
+        $process->discardUnsent();
+        $left = [ob_get_level(), ob_get_contents()];
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        while (ob_get_level() < $outer) {
+            ob_start();
+        }
+
+        self::assertSame(0, $without);
+        self::assertSame([1, ''], $left);
+    }
+
+    /** PHP writes such a line after a fatal error; http_response_code() changed nothing, and warns on PHP 8.5. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function theStatusCanStillBeChosenWhenThePhpStatusLineIsWritten(): void
+    {
+        $kept = [];
+
+        foreach (['HTTP/1.0 500 Internal Server Error' => 500, 'HTTP/1.1 200 OK' => 200] as $line => $status) {
+            header($line);
+            (new PhpProcess())->discardUnsent();
+            $kept[] = http_response_code() === $status;
+            http_response_code(503);
+            $kept[] = http_response_code() === 503;
+        }
+
+        self::assertSame([true, true, true, true], $kept);
+        self::assertNull(error_get_last());
+        self::assertSame([], array_filter(headers_list(), static fn(string $header): bool => str_contains($header, 'X-Status')));
     }
 }
