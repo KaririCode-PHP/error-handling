@@ -110,6 +110,31 @@ final class HttpStatusTest extends TestCase
         self::assertStringContainsString('uncaught LogicException [INTERNAL] req-42: A detail only the log may see.', (string) file_get_contents(self::$log));
     }
 
+    /**
+     * @return iterable<string, array{string, int}> the path, and the status of the answer
+     */
+    public static function failuresAfterHalfADocument(): iterable
+    {
+        yield 'an uncaught exception' => ['/printed', 503];
+        yield 'a closure that ends the buffer itself' => ['/printed-and-ended', 500];
+        yield 'a fatal error, after which PHP has written the status line itself' => ['/fatal', 500];
+    }
+
+    /** Half a JSON document in front of the answer is one that no client can read. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('failuresAfterHalfADocument')]
+    public function theAnswerOfTheClosureStandsAlone(string $path, int $status): void
+    {
+        self::assertSame([$status, 'Try again later.'], self::get($path));
+    }
+
+    #[Test]
+    public function whatIsAlreadySentStaysInFrontOfTheAnswer(): void
+    {
+        self::assertSame([200, '{"items":[a templatehalf a pageTry again later.'], self::get('/printed-and-sent'));
+    }
+
     #[Test]
     public function aRequestWithoutAFailureKeepsItsStatus(): void
     {

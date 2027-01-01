@@ -20,7 +20,8 @@ use Psr\Log\LogLevel;
  * asks, with the class, the disposition, the category and the correlation
  * ID (ADR-002). The NUL byte in the name of an anonymous class is written as
  * an escape: a logger that ends in the PHP error log would cut the record
- * there.
+ * there. The logger is called by position, and by the method of the level, so
+ * one that gives the parameters of PSR-3 other names works.
  *
  * ARFA 1.3: the telemetry side of §12.3. Spec 4.6: final, immutable.
  *
@@ -63,6 +64,8 @@ final readonly class LoggerReporter implements Reporter
 {
     use EscapesControlCharacters;
 
+    private const string MESSAGE = '{class} ({disposition}), correlation ID {correlation_id}';
+
     public function __construct(private LoggerInterface $logger)
     {
         // Loaded now: after a memory exhaustion there may be no room for it
@@ -72,21 +75,18 @@ final readonly class LoggerReporter implements Reporter
     #[\Override]
     public function report(Incident $incident): void
     {
-        $this->logger->log(level: self::levelOf($incident->disposition), message: '{class} ({disposition}), correlation ID {correlation_id}', context: [
+        $context = [
             'exception' => $incident->error,
             'class' => self::escaped($incident->error::class),
             'disposition' => $incident->disposition->value,
             'category' => $incident->failure->category->value,
             'correlation_id' => $incident->correlationId,
-        ]);
-    }
+        ];
 
-    private static function levelOf(Disposition $disposition): string
-    {
-        return match ($disposition) {
-            Disposition::Uncaught, Disposition::Fatal => LogLevel::CRITICAL,
-            Disposition::Answered => LogLevel::ERROR,
-            Disposition::Deprecated => LogLevel::WARNING,
+        match ($incident->disposition) {
+            Disposition::Uncaught, Disposition::Fatal => $this->logger->critical(self::MESSAGE, $context),
+            Disposition::Answered => $this->logger->error(self::MESSAGE, $context),
+            Disposition::Deprecated => $this->logger->warning(self::MESSAGE, $context),
         };
     }
 }

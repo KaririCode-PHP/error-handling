@@ -22,11 +22,12 @@ imported only by `Core\Reporter\LoggerReporter` and the provider.
 
 | Type | Kind | Role |
 |---|---|---|
-| `ErrorHandler` | final class | installs the handlers; `handle()`, `report()`; implements the contract's `ErrorHandling\ErrorHandler` (ADR-001, ADR-002, ADR-006) |
+| `ErrorHandler` | final class | installs the handlers; `handle()`, `report()`, `reserveMemory()`; implements the contract's `ErrorHandling\ErrorHandler` (ADR-001, ADR-002, ADR-006) |
 | `Incident` | final readonly | a Throwable, its `Failure`, its `Disposition`, a correlation ID; implements the contract's `ErrorHandling\Incident` (ADR-002, ADR-006) |
 | `Disposition` | enum, string-backed | `uncaught`, `fatal`, `answered`, `deprecated` |
 | `Contract\Reporter` | interface | where incidents go |
 | `Contract\Process` | interface | PHP's process-wide error state (ADR-003) |
+| `Contract\WebOutput` | interface | what a script printed and PHP has not sent (ADR-009) |
 | `Core\Reporter\LoggerReporter` | final readonly | a PSR-3 logger, at the level PSR-3 describes |
 | `Core\Reporter\ErrorLogReporter` | final readonly | the PHP error log; the default and the fallback |
 | `Core\Reporter\EscapesControlCharacters` | trait, `@internal` | how both reporters write a text that must stay on its line |
@@ -38,7 +39,8 @@ imported only by `Core\Reporter\LoggerReporter` and the provider.
 `install()` pushes an error handler and an exception handler through the
 `Process` port, registers one shutdown function on the first call, and sets
 aside what a report takes after a memory exhaustion: it builds one incident,
-which loads the classes, and reserves 64 KiB and 32 objects, whose places in
+which loads the classes, and reserves 64 KiB, or what `reserveMemory()` asked
+for when that is more, and one object for each 2 KiB of it, whose places in
 PHP's table of objects the new ones take, since PHP can only double that
 table when it is full. A second call does nothing. `uninstall()` pops both
 handlers and frees the reserve; the shutdown function stays registered and
@@ -62,8 +64,15 @@ respond closure can still choose one, 200 included. In the CLI there is no
 status to set. After a fatal error PHP has set it itself, when `display_errors`
 is off.
 
+Before the respond closure answers an uncaught Throwable or a fatal error, the
+net has the process discard what the script printed, when it implements
+`WebOutput` (ADR-009). `PhpProcess` empties the output buffers of a web request
+whose headers are not sent, and leaves the outermost one open. Without a closure
+nothing is discarded; a buffer that refuses it stays.
+
 `handle(Throwable)` reports a Throwable as `uncaught` and answers it, but
-does not end the process and sets no status: a worker loop calls it.
+does not end the process, sets no status and discards nothing: a worker loop
+calls it.
 `report(Throwable)` reports a failure an edge answered, as `answered`,
 without answering it. Both return the `Incident`.
 
@@ -80,8 +89,8 @@ the same instance, where kariricode/runtime's `RuntimeFactory` takes it.
 The reporter is `LoggerReporter` over the container's
 `Psr\Log\LoggerInterface` when one is bound, and the PHP error log
 otherwise; another type under that name fails with PHP's TypeError when
-the net is built. The respond and correlate closures are the provider's
-constructor values. `boot()` does nothing: the runtime's `run()`, or a
+the net is built. The respond and correlate closures and the bytes of the
+reserve are the provider's constructor values. `boot()` does nothing: the runtime's `run()`, or a
 console script, installs the net.
 
 ## 4. Reporting once
@@ -94,15 +103,16 @@ console script, installs the net.
   sends the incident and that failure, under the same correlation ID, to
   `ErrorLogReporter`; a failure of the error log itself is dropped. An
   incident created while the reporter runs goes to the error log directly.
-  The guard is one for the process: a reporter that suspends a Fiber holds it
-  for the other Fibers too.
+  A reporter that suspends its Fiber holds the guard for the code it called, and
+  not for the other Fibers; what runs in a Fiber that the reporter started is
+  inside the reporter.
 - A reporter that ends the process, by a fatal error or by `exit`, never
   comes back from the guard. The shutdown check finds its incident there and
   sends it to `ErrorLogReporter`, after it reported and answered the fatal
   error. It cannot know whether the reporter had sent the incident, so a second
-  record is possible; the same holds for a child process that the reporter forked
-  and that ends inside it, and for a reporter whose Fiber is suspended when the
-  script ends.
+  record is possible. The same holds for a reporter whose Fiber is suspended when
+  the script ends, or when PHP destroys the Fiber. A child process that the
+  reporter forked leaves the incident to its parent.
 - A Throwable the respond closure throws is reported as `uncaught` under
   the incident's correlation ID, and not answered.
 - A Throwable whose classification throws, because of its `clientMessage()`,
@@ -120,7 +130,9 @@ console script, installs the net.
 
 `LoggerReporter` logs `{class} ({disposition}), correlation ID
 {correlation_id}` with the context keys `exception` (the Throwable),
-`class`, `disposition`, `category` and `correlation_id`. The class name is
+`class`, `disposition`, `category` and `correlation_id`. It calls the method of
+the level (`critical()`, `error()`, `warning()`) by position, so a logger may
+name its parameters as it likes. The class name is
 escaped as below: that of an anonymous class holds a NUL byte, at which the
 PHP error log ends a record. The constructor loads `Psr\Log\LogLevel`, so
 that a report at shutdown loads no class.

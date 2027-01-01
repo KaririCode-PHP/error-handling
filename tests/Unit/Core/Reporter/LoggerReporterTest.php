@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LoggerTrait;
 use Psr\Log\LogLevel;
 
 #[CoversClass(LoggerReporter::class)]
@@ -74,5 +76,37 @@ final class LoggerReporterTest extends TestCase
         self::assertIsString($context['class']);
         self::assertStringNotContainsString("\0", $context['class']);
         self::assertStringStartsWith('LogicException@anonymous\\000' . __FILE__, $context['class']);
+    }
+
+    /** PHP lets an implementation rename the parameters; called by name, such a logger got no incident. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aLoggerWhoseParametersHaveOtherNamesGetsTheIncident(): void
+    {
+        $logger = new class implements LoggerInterface {
+            use LoggerTrait;
+
+            /** @var list<array{mixed, string, mixed}> */
+            public array $records = [];
+
+            /** @param array<mixed> $data */
+            public function critical(string|\Stringable $text, array $data = []): void
+            {
+                $this->log(LogLevel::CRITICAL, $text, $data);
+            }
+
+            /** @param array<mixed> $data */
+            public function log($severity, string|\Stringable $text, array $data = []): void
+            {
+                $this->records[] = [$severity, (string) $text, $data['correlation_id'] ?? null];
+            }
+        };
+
+        foreach (Disposition::cases() as $disposition) {
+            (new LoggerReporter($logger))->report(Incident::of(new LogicException('A bug.'), $disposition, 'req-42'));
+        }
+
+        $message = '{class} ({disposition}), correlation ID {correlation_id}';
+        self::assertSame(array_map(static fn(string $level): array => [$level, $message, 'req-42'], ['critical', 'critical', 'error', 'warning']), $logger->records);
     }
 }

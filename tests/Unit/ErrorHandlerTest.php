@@ -547,4 +547,203 @@ final class ErrorHandlerTest extends TestCase
     {
         return [count($this->process->errorHandlers), count($this->process->exceptionHandlers), count($this->process->shutdownCallbacks)];
     }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aReporterThatSuspendsItsFiberDoesNotHoldTheNetForTheOthers(): void
+    {
+        $this->reporter = new RecordingReporter(static function (Incident $incident): void {
+            if ($incident->error->getMessage() === 'slow') {
+                \Fiber::suspend();
+            }
+        });
+        $errors = $this->handler();
+        $errors->install();
+        $waiting = new \Fiber(static fn(): \KaririCode\Contract\ErrorHandling\Incident => $errors->report(new LogicException('slow')));
+        $waiting->start();
+
+        $thrown = null;
+        try {
+            $this->process->raise(E_WARNING, 'Undefined array key "id"');
+        } catch (\ErrorException $thrown) {
+        }
+        $other = new \Fiber(static fn(): \KaririCode\Contract\ErrorHandling\Incident => $errors->report(new RuntimeException('another Fiber')));
+        $other->start();
+        $errors->report(new RuntimeException('the main program'));
+
+        self::assertSame('Undefined array key "id"', $thrown?->getMessage());
+        self::assertSame(['slow', 'another Fiber', 'the main program'], array_map(static fn(Incident $incident): string => $incident->error->getMessage(), $this->reporter->incidents));
+        $waiting->resume();
+        self::assertTrue($waiting->isTerminated());
+        self::assertSame([], $this->process->logged);
+    }
+
+    /** With a guard for the running Fiber alone, a reporter that writes from a Fiber of its own would call itself without an end. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function whatAReporterRunsInAFiberOfItsOwnIsStillInsideTheReporter(): void
+    {
+        /** @var \ArrayObject<string, ErrorHandler> $holder */
+        $holder = new \ArrayObject();
+        $returned = null;
+        $this->reporter = new RecordingReporter(function () use ($holder, &$returned): void {
+            static $nested = false;
+            if ($nested) {
+                return;
+            }
+            $nested = true;
+
+            (new \Fiber(function () use ($holder, &$returned): void {
+                $returned = $this->process->raise(E_WARNING, 'The socket is closed.');
+                $inner = $holder['errors'] ?? null;
+                self::assertInstanceOf(ErrorHandler::class, $inner);
+                $inner->report(new RuntimeException('Reported from inside.'));
+            }))->start();
+        });
+        $holder['errors'] = $errors = $this->handler();
+        $errors->install();
+
+        foreach (['outside a Fiber', 'inside one'] as $place) {
+            $outer = static fn(): \KaririCode\Contract\ErrorHandling\Incident => $errors->report(new LogicException($place));
+            $place === 'inside one' ? (new \Fiber($outer))->start() : $outer();
+        }
+
+        self::assertFalse($returned, 'PHP handles an error raised inside the reporter');
+        self::assertSame(['answered LogicException', 'answered LogicException'], $this->reporter->summary());
+        self::assertCount(1, $this->process->logged);
+        self::assertStringStartsWith('answered RuntimeException [INTERNAL] ', $this->process->logged[0]);
+    }
+
+    /** A scheduler that gives up a Fiber drops it, and the incident went with it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theIncidentOfAFiberThatPhpDestroysInsideTheReporterReachesThePhpErrorLog(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            \Fiber::suspend();
+        });
+        $errors = $this->handler(static fn(): string => 'req-42');
+        $fiber = new \Fiber(static fn(): \KaririCode\Contract\ErrorHandling\Incident => $errors->report(new LogicException('A bug.')));
+        $fiber->start();
+        self::assertSame('', implode("\n", $this->process->logged));
+
+        unset($fiber);
+
+        self::assertCount(1, $this->process->logged, 'without a run of the cycle collector');
+        self::assertStringStartsWith('answered LogicException [INTERNAL] req-42: A bug.', $this->process->logged[0]);
+        $errors->install();
+        self::assertNotNull($this->thrownBy(E_WARNING), 'the guard is gone with the Fiber');
+    }
+
+    /** The write is what suspends such a reporter, so nobody knows whether it was sent: twice is better than never. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theIncidentOfAReporterStillSuspendedWhenTheScriptEndsIsWrittenOnceToThePhpErrorLog(): void
+    {
+        $this->reporter = new RecordingReporter(static function (): void {
+            \Fiber::suspend();
+        });
+        $errors = $this->handler(static fn(): string => 'req-42');
+        $errors->install();
+        $fiber = new \Fiber(static fn(): \KaririCode\Contract\ErrorHandling\Incident => $errors->report(new LogicException('A bug.')));
+        $fiber->start();
+
+        $this->process->shutDown();
+        unset($fiber);   // what PHP does after the shutdown functions
+
+        self::assertCount(1, $this->process->logged);
+        self::assertStringStartsWith('answered LogicException [INTERNAL] req-42: A bug.', $this->process->logged[0]);
+    }
+
+    /** @return iterable<string, array{int, int}> what the application asks for, and the least it gets */
+    public static function reserves(): iterable
+    {
+        yield 'more than the net takes' => [1_048_576, 1_048_576];
+        yield 'less than the net takes' => [1, 65_536];
+    }
+
+    #[Test]
+    #[DataProvider('reserves')]
+    public function theApplicationChoosesHowMuchInstallReserves(int $asked, int $reserved): void
+    {
+        $first = $this->handler();
+        $first->install();
+        $first->uninstall();
+        $errors = $this->handler();
+        $errors->reserveMemory($asked);
+
+        $before = memory_get_usage();
+        $errors->install();
+        $installed = memory_get_usage();
+
+        self::assertGreaterThanOrEqual($reserved, $installed - $before);
+        self::assertLessThan($reserved * 1.5, $installed - $before);
+    }
+
+    /** What the script printed is no part of the answer of a request that ended on a failure; a worker loop goes on with it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function whatTheScriptPrintedIsDiscardedBeforeTheAnswerOfAFailureThatEndedIt(): void
+    {
+        $errors = $this->handler();
+        $errors->install();
+
+        $errors->handle(new LogicException('A job failed.'));
+        $errors->report(new LogicException('An edge answered it.'));
+        self::assertSame(0, $this->process->discards);
+
+        try {
+            $this->process->throwUncaught(new LogicException('A bug.'));
+        } catch (Terminated) {
+        }
+        self::assertSame(1, $this->process->discards);
+
+        $this->process->lastError = ['type' => E_ERROR, 'message' => 'Out of memory', 'file' => '/app/src/Export.php', 'line' => 12];
+        $this->process->shutDown();
+        self::assertSame(2, $this->process->discards);
+        self::assertCount(3, $this->answered);
+    }
+
+    #[Test]
+    public function withoutARespondClosureWhatTheScriptPrintedStays(): void
+    {
+        $errors = new ErrorHandler(reporter: $this->reporter, process: $this->process);
+        $errors->install();
+
+        try {
+            $this->process->throwUncaught(new LogicException('A bug.'));
+        } catch (Terminated) {
+        }
+
+        self::assertSame(0, $this->process->discards);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aBufferThatCannotBeEmptiedDoesNotStopTheAnswer(): void
+    {
+        $this->process->discardFails = true;
+        $errors = $this->handler();
+        $errors->install();
+
+        try {
+            $this->process->throwUncaught(new LogicException('A bug.'));
+        } catch (Terminated $ended) {
+        }
+
+        self::assertSame(255, ($ended ?? null)?->status);
+        self::assertCount(1, $this->answered);
+        self::assertSame(['uncaught LogicException'], $this->reporter->summary());
+    }
+
+    private function thrownBy(int $severity): ?\ErrorException
+    {
+        try {
+            $this->process->raise($severity, 'A warning.');
+        } catch (\ErrorException $thrown) {
+            return $thrown;
+        }
+
+        return null;
+    }
 }

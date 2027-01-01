@@ -63,3 +63,9 @@ whose script died would then look successful.
 - KaririCode Specification 4.6 §13 (parameters) and §19 (tests).
 - kariricode/console ADR-017 (exit codes by category).
 - ADR-001.
+
+## Amendment — 2.4.0 (2027-01-01): a second port
+
+`PhpProcess` also implements `Contract\WebOutput`, which discards what a web request
+printed before its answer (ADR-009). The functions of the output buffers are called there
+only, as those of PHP's error state are.

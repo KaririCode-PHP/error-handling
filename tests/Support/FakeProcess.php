@@ -6,13 +6,14 @@ namespace KaririCode\ErrorHandling\Tests\Support;
 
 use Closure;
 use KaririCode\ErrorHandling\Contract\Process;
+use KaririCode\ErrorHandling\Contract\WebOutput;
 use Throwable;
 
 /**
  * A process the test drives: it keeps the handlers a handler installs, so
  * the test can call them, and records what PHP would have done.
  */
-final class FakeProcess implements Process
+final class FakeProcess implements Process, WebOutput
 {
     /** @var list<Closure(int, string, string, int): bool> */
     public array $errorHandlers = [];
@@ -32,6 +33,11 @@ final class FakeProcess implements Process
     public array $logged = [];
 
     public bool $logFails = false;
+
+    /** How often what the script printed was discarded */
+    public int $discards = 0;
+
+    public bool $discardFails = false;
 
     #[\Override]
     public function pushErrorHandler(Closure $handler): void
@@ -83,6 +89,16 @@ final class FakeProcess implements Process
         }
 
         $this->logged[] = $message;
+    }
+
+    #[\Override]
+    public function discardUnsent(): void
+    {
+        if ($this->discardFails) {
+            throw new \ErrorException('ob_end_clean(): Failed to discard buffer');
+        }
+
+        ++$this->discards;
     }
 
     #[\Override]

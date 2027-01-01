@@ -102,6 +102,21 @@ final class ErrorHandlingServiceProviderTest extends TestCase
     }
 
     #[Test]
+    public function theProviderChoosesHowMuchTheNetReserves(): void
+    {
+        $container = new ArrayContainer();
+        (new ErrorHandlingServiceProvider(reservedBytes: 1_048_576))->register($container);
+        $net = self::net($container);
+
+        $before = memory_get_usage();
+        $net->install();
+        $installed = memory_get_usage();
+        $net->uninstall();
+
+        self::assertGreaterThanOrEqual(1_048_576, $installed - $before);
+    }
+
+    #[Test]
     public function anEntryUnderThePsr3NameThatIsNotALoggerFailsWhenTheNetIsBuilt(): void
     {
         $container = new ArrayContainer();

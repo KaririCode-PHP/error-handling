@@ -80,3 +80,23 @@ the last handler, so the incident must still be written somewhere.
   `exception` key).
 - MITRE CWE-117; W3C Trace Context (the trace ID).
 - kariricode/observability, the `X-Request-ID` rule of its ASVS V16 map.
+
+## Amendment — 2.4.0 (2027-01-01): Fibers, child processes and the logger's parameters
+
+- **The guard belongs to the reporter's own call.** It was one for the process, so while a
+  reporter had suspended its Fiber, a PHP warning in another Fiber was not thrown and the
+  incidents of the others went to the PHP error log only. The handler now keeps the incident
+  in work for each Fiber. Code runs inside a reporter when one of those Fibers is not
+  suspended, or when the reporter was called outside of a Fiber: also code in a Fiber that the
+  reporter itself started. A look at the running Fiber alone would miss that, and a reporter
+  that writes from a Fiber of its own could call itself without an end.
+- **A child process leaves the incident to its parent.** The handler remembers the ID of the
+  process that called the reporter; a child that the reporter forked, and that ends inside it,
+  writes no second record.
+- **A suspended reporter gets the second record.** When the script ends, or PHP destroys the
+  Fiber, before the reporter goes on, the incident goes to the PHP error log. The write is what
+  suspends such a reporter, so the record may never have been sent: twice is better than never.
+- **The logger is called by position,** through the method of the level. PHP lets an
+  implementation rename its parameters, and such a logger got no incident.
+- **The application chooses the reserve.** `reserveMemory()` raises the 64 KiB that
+  `install()` sets aside, which stays the least; the README says what common loggers take.
