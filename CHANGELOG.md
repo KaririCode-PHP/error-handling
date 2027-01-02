@@ -19,6 +19,9 @@ follows [Semantic Versioning](https://semver.org/).
   error, the net discards what the script left in its output buffers, which stood in front of the answer (ADR-009).
   A closure that calls `ob_end_clean()` itself still works. `handle()`, the command line, a request without a
   closure and one whose headers are sent keep what was printed.
+- `kariricode/contract` ^3.0 is required, and 2.x is no longer accepted. This package used none of the types that 3.0
+  removes, so nothing else changes with it. While another package of a project asks for 2.x, Composer keeps the release
+  before this one.
 
 ### Fixed
 

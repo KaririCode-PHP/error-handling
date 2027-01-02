@@ -106,7 +106,7 @@ logger.
 ## Requirements
 
 - PHP ^8.4
-- `kariricode/contract` ^2.15, for the error-handling port that
+- `kariricode/contract` ^3.0, for the error-handling port that
   `ErrorHandler` and `Incident` implement (ADR-006)
 - `kariricode/exception` ^3.0, for the classification of a failure
 - `psr/log` ^3.0, the interface only; `LoggerReporter` uses it
