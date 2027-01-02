@@ -13,7 +13,7 @@ closure the application gives, whatever protocol the process serves. It
 encodes no protocol: kariricode/http, grpc, graphql, websocket, sse and
 console encode the failures that reach their edges (ADR-001).
 
-Dependencies: `kariricode/contract` ^2.15 (the error-handling port,
+Dependencies: `kariricode/contract` ^3.0 (the error-handling port,
 ADR-006, and the DI contracts of the provider, ADR-007),
 `kariricode/exception` ^3.0 (`Failure`, `Category`) and `psr/log` ^3.0,
 imported only by `Core\Reporter\LoggerReporter` and the provider.

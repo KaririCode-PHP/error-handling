@@ -326,7 +326,7 @@ final class SpecConformanceTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/contract' => '^2.15', 'kariricode/exception' => '^3.0', 'psr/log' => '^3.0'],
+            ['php' => '^8.4', 'kariricode/contract' => '^3.0', 'kariricode/exception' => '^3.0', 'psr/log' => '^3.0'],
             $composer['require'],
             'Spec §31: the error-handling port of kariricode/contract 2.15 (ADR-006), the classification of kariricode/exception 2.1 (Failure, Category) and the PSR-3 interface; no protocol package (ADR-001)',
         );
